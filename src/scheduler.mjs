@@ -48,6 +48,7 @@ export function createScheduler({
 }) {
   const retries = new Map(); // runId -> { dueAt, jobId }
   const notified = new Map(); // jobId -> date of its last failure notice, for repeating jobs
+  const finishedAt = new Map(); // jobId -> when its last run ended, on this scheduler's clock
   let timer = null;
   let backingUp = false;
   const nameOf = (jobId) => automations.find((item) => item.id === jobId)?.name ?? jobId;
@@ -90,7 +91,8 @@ export function createScheduler({
     try {
       if (!run) { queue.enqueue(automation.id, window.date); return; }
       const finished = ['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state);
-      if (finished && !retries.has(run.runId) && current - Date.parse(run.updatedAt) >= automation.schedule.everyMinutes * MINUTE) {
+      const endedAt = finishedAt.get(automation.id) ?? Date.parse(run.updatedAt);
+      if (finished && !retries.has(run.runId) && current - endedAt >= automation.schedule.everyMinutes * MINUTE) {
         queue.retry(run.runId, { anyFinished: true });
       }
     } catch (error) {
@@ -100,6 +102,7 @@ export function createScheduler({
 
   // Wired to the queue's onSettled.
   function onSettled({ run, state, retryable }) {
+    finishedAt.set(run.jobId, now().valueOf());
     if (state !== 'failed') return;
     const repeating = automations.find((item) => item.id === run.jobId)?.schedule?.everyMinutes;
     // A repeating job's next turn is its retry.

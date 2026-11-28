@@ -198,15 +198,30 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
   return { ...app, store, queue, close };
 }
 
-export async function runHub() {
+// True while a process with this id exists (signal 0 only checks; it sends nothing).
+export function processAlive(pid, kill = process.kill) {
+  try { kill(pid, 0); return true; } catch (error) { return error?.code === 'EPERM'; }
+}
+
+// `--exit-with-parent` is for the "Automation Hub" logon task, which runs the hub under a
+// headless console: stopping the task ends that console but not Node, so the hub watches its
+// parent and shuts down cleanly when it goes.
+export async function runHub({ exitWithParent = process.argv.includes('--exit-with-parent'), parentPid = process.ppid, checkMs = 5_000 } = {}) {
   const app = await startHub();
   console.log(`Automation hub listening at http://127.0.0.1:${app.address.port}`);
   let stopping = false;
+  let watcher = null;
   const stop = () => {
     if (stopping) return;
     stopping = true;
+    if (watcher) clearInterval(watcher);
     void app.close().then(() => { process.exitCode = 0; }, () => { process.exitCode = 1; });
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
+  if (exitWithParent && parentPid > 0) {
+    watcher = setInterval(() => { if (!processAlive(parentPid)) stop(); }, checkMs);
+    watcher.unref?.();
+  }
+  return { stop };
 }

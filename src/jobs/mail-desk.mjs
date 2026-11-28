@@ -105,8 +105,11 @@ export function createMailDeskJob({ google, gmailFor, engine, openInbox, openLed
     const reply = String(written?.reply ?? '').trim();
     const to = message.replyTo ?? message.from.email;
     const today = localDate();
+    const from = message.from.email;
+    const listed = account.knownContacts.includes(from) || threadSentTo.includes(from);
+    const wroteBefore = !listed && account.autoSend ? await gmail.hasWrittenTo(from, { signal: context.signal }) : false;
     const blocker = autoSendBlocker(message, {
-      account, limits, threadSentTo,
+      account, limits, threadSentTo, wroteBefore,
       sentToday: mine.sentByDay[today] ?? 0, sentInThread: mine.sentByThread[message.threadId] ?? 0,
     }) ?? (written?.needsHuman ? `the writer asked you to check it: ${String(written.reason ?? '').slice(0, 200)}` : null)
       ?? outboundProblem(reply, { threadText, allowedAddresses: [account.address, ...thread.flatMap((item) => [item.from.email, ...item.to, ...item.cc])], secrets: google.secrets() });

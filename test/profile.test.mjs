@@ -28,3 +28,29 @@ test('schedules follow the profile time zone, daylight saving included', () => {
   assert.equal(localDate(new Date('2026-12-12T01:00:00Z'), 'America/New_York'), '2026-12-11');
   assert.equal(localDate(new Date('2026-12-11T20:00:00Z'), 'Asia/Kolkata'), '2026-12-12');
 });
+
+test('a changed profile file is read again without a restart, and a broken edit keeps the last good one', async () => {
+  const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { resetProfile } = await import('../src/profile.mjs');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'loom-profile-'));
+  const file = path.join(dir, 'profile.json');
+  const before = process.env.LOOM_PROFILE;
+  process.env.LOOM_PROFILE = file;
+  try {
+    await writeFile(file, JSON.stringify({ name: 'First' }));
+    resetProfile();
+    assert.equal(getProfile().name, 'First');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await writeFile(file, JSON.stringify({ name: 'Second', mail: { accounts: [{ address: 'a@b.co' }] } }));
+    assert.equal(getProfile().name, 'Second');
+    assert.equal(getProfile().mail.accounts[0].address, 'a@b.co');
+    await writeFile(file, '{ broken');
+    assert.equal(getProfile().name, 'Second', 'a typo mid-edit does not stop the hub');
+  } finally {
+    process.env.LOOM_PROFILE = before;
+    resetProfile();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

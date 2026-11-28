@@ -111,6 +111,13 @@ export function createGmail({ accessToken, fetch: fetchImpl = fetch }) {
       const result = await call(`/messages?q=${q}&maxResults=${Math.min(max, 100)}`, { signal });
       return (result.messages ?? []).map((item) => ({ id: item.id, threadId: item.threadId }));
     },
+    // Whether this account has ever sent mail to the address (its own Sent folder decides).
+    async hasWrittenTo(address, { signal } = {}) {
+      const clean = String(address ?? '').toLowerCase();
+      if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(clean)) return false;
+      const result = await call(`/messages?q=${encodeURIComponent(`in:sent to:"${clean}"`)}&maxResults=1`, { signal });
+      return (result.messages ?? []).length > 0;
+    },
     getMessage: async (id, { signal } = {}) => normalizeMessage(await call(`/messages/${encodeURIComponent(id)}?format=full`, { signal })),
     getThread: async (id, { signal } = {}) => (await call(`/threads/${encodeURIComponent(id)}?format=full`, { signal })).messages?.map(normalizeMessage) ?? [],
     // Label ids for the given names, creating any that don't exist yet.

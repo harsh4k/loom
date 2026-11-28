@@ -1,7 +1,7 @@
 // Everything about the person using Loom (their GitHub name, Notion pages, portfolio repo,
 // LinkedIn folder and time zone) lives in config/profile.json, which is never committed.
 // config/profile.example.json shows the shape. LOOM_PROFILE points at another file (tests use it).
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 export const PROFILE_FILE = path.resolve(import.meta.dirname, '../config/profile.json');
@@ -70,9 +70,21 @@ export function loadProfile(file = process.env.LOOM_PROFILE || PROFILE_FILE) {
   }
 }
 
+// Read again whenever the file changes, so editing config/profile.json takes effect on the next
+// run without restarting the hub. A broken edit keeps the last good profile rather than stopping
+// every job.
 let cached = null;
-export function getProfile() { return (cached ??= loadProfile()); }
-export function resetProfile() { cached = null; }
+let cachedStamp = null;
+const stampOf = (file) => { try { const info = statSync(file); return `${info.mtimeMs}:${info.size}`; } catch { return 'missing'; } };
+export function getProfile() {
+  const file = process.env.LOOM_PROFILE || PROFILE_FILE;
+  const stamp = stampOf(file);
+  if (cached && stamp === cachedStamp) return cached;
+  try { cached = loadProfile(file); } catch (error) { if (!cached) throw error; }
+  cachedStamp = stamp;
+  return cached;
+}
+export function resetProfile() { cached = null; cachedStamp = null; }
 
 export const draftsFolder = (profile = getProfile()) => path.join(profile.linkedin.folder, 'drafts');
 

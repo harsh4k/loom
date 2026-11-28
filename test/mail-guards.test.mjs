@@ -39,6 +39,8 @@ test('auto-sends only to a verified, known sender inside the limits', () => {
   assert.equal(autoSendBlocker(message({ replyTo: 'ANNA@client.example' }), ok), null);
   assert.match(autoSendBlocker(message({ headers: {} }), ok), /genuine/);
   assert.match(autoSendBlocker(message(), { ...ok, account: account({ knownContacts: [] }) }), /sender is new/);
+  assert.equal(autoSendBlocker(message(), { ...ok, account: account({ knownContacts: [] }), wroteBefore: true }), null, 'someone the account has emailed before is known');
+  assert.match(autoSendBlocker(message({ headers: {} }), { ...ok, wroteBefore: true }), /genuine/, 'a past contact still needs a verified sender');
   assert.equal(autoSendBlocker(message(), { ...ok, account: account({ knownContacts: [] }), threadSentTo: ['anna@client.example'] }), null);
   assert.match(autoSendBlocker(message(), { ...ok, sentToday: 30 }), /daily limit/);
   assert.match(autoSendBlocker(message(), { ...ok, sentInThread: 2 }), /already replied 2 times/);

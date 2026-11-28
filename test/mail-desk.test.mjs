@@ -16,10 +16,11 @@ const mail = (id, from, extra = {}) => ({
   subject: `Subject ${id}`, messageId: `<${id}@x>`, references: '', headers: { authResults: stamp(from.split('@')[1]) }, text: `Body of ${id}`, ...extra,
 });
 
-function fakeGmail(messages) {
+function fakeGmail(messages, wroteTo = []) {
   const labels = new Map();
   return {
     labels,
+    hasWrittenTo: async (address) => wroteTo.includes(address),
     listInbox: async ({ afterSeconds }) => messages.filter((item) => item.internalDate / 1000 > afterSeconds - 86_400 * 3).map(({ id, threadId }) => ({ id, threadId })),
     getMessage: async (id) => messages.find((item) => item.id === id),
     getThread: async (threadId) => messages.filter((item) => item.threadId === threadId),
@@ -28,11 +29,11 @@ function fakeGmail(messages) {
   };
 }
 
-async function setup({ messages, sorting, replies, account = {}, run }) {
+async function setup({ messages, sorting, replies, account = {}, wroteTo = [], run }) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'loom-mail-desk-'));
   const dbPath = path.join(dir, 'hub.sqlite');
   const sent = [];
-  const gmail = fakeGmail(messages);
+  const gmail = fakeGmail(messages, wroteTo);
   const senders = { email: async (item) => { sent.push(item); return { summary: `Sent to ${item.meta.to}.` }; } };
   const job = createMailDeskJob({
     google: { connected: () => true, since: () => new Date(CONNECTED).toISOString(), secrets: () => ['stored-refresh-token-123'] },
@@ -123,6 +124,20 @@ test('a reply that would leak a stored key is held, even to a known sender', asy
       assert.equal(sent.length, 0);
       const box = inbox();
       try { assert.match(box.list()[0].meta.why, /stored keys/); } finally { box.close(); }
+    },
+  });
+});
+
+test('someone the account has emailed before gets an automatic reply, a stranger does not', async () => {
+  await setup({
+    messages: [mail('m1', 'past@client.example'), mail('m2', 'stranger@other.example')],
+    sorting: { m1: { category: 'client', needsReply: true, urgent: false }, m2: { category: 'lead', needsReply: true, urgent: false } },
+    replies: { m1: ok('Hi again!'), m2: ok('Thanks for writing.') },
+    account: { knownContacts: [] },
+    wroteTo: ['past@client.example'],
+    run: async ({ job, sent }) => {
+      assert.match((await job.run(context)).summary, /1 answered automatically, 1 waiting/);
+      assert.deepEqual(sent.map((item) => item.meta.to), ['past@client.example']);
     },
   });
 });

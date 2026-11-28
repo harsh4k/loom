@@ -25,12 +25,13 @@ test('the mail desk runs every 30 minutes, only once ready, with one failure not
   const settings = openSettings(path.join(dir, 'settings.json'));
   let fail = false;
   let calls = 0;
-  const queue = createQueue({ store, jobs: { 'mail-desk': { run: async () => { calls++; if (fail) throw new Error('Gmail is down'); return { summary: 'ok' }; } } } });
+  let scheduler;
+  const queue = createQueue({ store, onSettled: (info) => scheduler?.onSettled(info), jobs: { 'mail-desk': { run: async () => { calls++; if (fail) throw new Error('Gmail is down'); return { summary: 'ok' }; } } } });
   const notices = [];
   let ready = false;
   let now = ist('2026-11-28', '06:30');
   const automations = [{ id: 'mail-desk', name: 'Mail desk', status: 'active', schedule: EVERY_30, needs: [] }];
-  const scheduler = createScheduler({ automations, queue, store, settings, now: () => now, isReady: () => ready, notify: (title) => notices.push(title) });
+  scheduler = createScheduler({ automations, queue, store, settings, now: () => now, isReady: () => ready, notify: (title) => notices.push(title) });
   const settle = async () => { for (let i = 0; i < 200 && (queue.snapshot().activeRun || queue.snapshot().queuedRuns.length); i++) await new Promise((r) => setTimeout(r, 5)); };
   try {
     now = ist('2026-11-28', '08:00');
@@ -45,22 +46,21 @@ test('the mail desk runs every 30 minutes, only once ready, with one failure not
     scheduler.tick();
     await settle();
     assert.equal(calls, 1);
-    now = new Date(Date.parse(store.findRun('mail-desk', '2026-11-28').updatedAt) + 20 * 60_000);
+    now = ist('2026-11-28', '08:20');
     scheduler.tick();
     await settle();
     assert.equal(calls, 1, 'not again within 30 minutes');
-    now = new Date(now.valueOf() + 15 * 60_000);
+    now = ist('2026-11-28', '08:35');
     scheduler.tick();
     await settle();
     assert.equal(calls, 2, 'again after 30 minutes, as the same day’s run');
     assert.equal(store.getSnapshot().runs.length, 1);
 
     fail = true;
-    for (let round = 0; round < 3; round++) {
-      now = new Date(Date.parse(store.findRun('mail-desk', '2026-11-28').updatedAt) + 31 * 60_000);
+    for (let round = 1; round <= 3; round++) {
+      now = ist('2026-11-28', `${String(8 + round).padStart(2, '0')}:10`);
       scheduler.tick();
       await settle();
-      scheduler.onSettled({ run: store.findRun('mail-desk', '2026-11-28'), state: 'failed', retryable: true });
     }
     assert.equal(calls, 5);
     assert.deepEqual(notices, ['Mail desk failed'], 'one notice for the day, not one per failure');

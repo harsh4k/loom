@@ -42,7 +42,7 @@ Codex CLI, signed in with your ChatGPT plan: the Codex desktop app includes it, 
    ```
 
 `config\profile.json`, `config\projects.json` and everything in `data\` stay on your PC; they are
-in `.gitignore`. After changing `profile.json`, restart the hub.
+in `.gitignore`. Changes to `profile.json` are picked up on the next run; no restart is needed.
 
 Stop it with `Ctrl+C` in that window. The hub only listens on `127.0.0.1`, so nothing
 else on your network can reach it.
@@ -115,7 +115,7 @@ says which one failed:
 
 - `autoSend` is `true` for that account (it is off by default);
 - Gmail confirmed the sender (DMARC pass) and the reply goes back to that same address;
-- the sender is in `knownContacts`, or you have already written to them in that thread;
+- the sender is in `knownContacts`, or the account has emailed them before (Loom checks its Sent folder);
 - fewer than `mail.limits.perDay` (default 30) automatic replies today, and fewer than
   `mail.limits.perThread` (default 2) in that thread;
 - the writer didn't flag it (prices, dates, money, complaints, anything it wasn't sure of);
@@ -145,7 +145,7 @@ sent in the last day, and any automation that failed.
 4. In Loom, open **Accounts → Gmail**, paste both, then click **Connect a Gmail account** and sign in
    with the account (for example the studio's). Google warns that the app isn't verified: it is
    your own app, so choose **Continue**.
-5. Add the address to `config/profile.json` and restart the hub:
+5. Add the address to `config/profile.json` (picked up on the next run):
 
    ```json
    "mail": {

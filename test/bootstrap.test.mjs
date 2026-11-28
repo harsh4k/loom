@@ -129,3 +129,10 @@ test('hub aborts an active job before HTTP shutdown completes', async () => {
     }
   });
 });
+
+test('the hub can tell whether its parent process is still there', async () => {
+  const { processAlive } = await import('../src/bootstrap.mjs');
+  assert.equal(processAlive(process.pid), true);
+  assert.equal(processAlive(4242, () => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }); }), false);
+  assert.equal(processAlive(4, () => { throw Object.assign(new Error('denied'), { code: 'EPERM' }); }), true, 'exists but belongs to another user');
+});

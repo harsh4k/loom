@@ -37,14 +37,15 @@ export function senderVerified(message) {
 
 // Whether a reply may go out without the person looking at it. Every rule must hold; the first
 // one that fails is the reason it waits in the Inbox instead.
-export function autoSendBlocker(message, { account, threadSentTo = [], sentToday = 0, sentInThread = 0, limits }) {
+// `wroteBefore`: the account's own Sent folder has mail to this sender, in any thread.
+export function autoSendBlocker(message, { account, threadSentTo = [], wroteBefore = false, sentToday = 0, sentInThread = 0, limits }) {
   if (!account.autoSend) return 'automatic sending is off for this account';
   const from = message.from?.email ?? '';
   if (message.replyTo && !same(message.replyTo, from)) return 'it asks for replies to a different address';
   if (!senderVerified(message)) return 'Gmail could not confirm the sender is genuine';
   const known = (account.knownContacts ?? []).some((contact) => same(contact, from))
-    || threadSentTo.some((address) => same(address, from));
-  if (!known) return 'the sender is new: you have not written to them in this thread and they are not a known contact';
+    || threadSentTo.some((address) => same(address, from)) || wroteBefore === true;
+  if (!known) return 'the sender is new: this account has never emailed them and they are not a known contact';
   if (sentToday >= limits.perDay) return `the daily limit of ${limits.perDay} automatic replies is reached`;
   if (sentInThread >= limits.perThread) return `Loom already replied ${sentInThread} times in this thread`;
   return null;

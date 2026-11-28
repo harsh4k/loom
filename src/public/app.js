@@ -301,7 +301,7 @@ function renderDetail() {
   const next = nextScheduledRun(automation.schedule);
   fact(facts, 'Schedule', automation.schedule?.label ?? (isActive ? 'Manual only' : 'Not set up'));
   fact(facts, 'Next run', isActive && next && automation.enabled !== false && !(automation.setupNeeded ?? []).length ? displayTime(next) : '—');
-  if ((automation.setupNeeded ?? []).length) fact(facts, 'Needs setup', `Add ${automation.setupNeeded.join(', ')} to config/profile.json, then restart the hub.`);
+  if ((automation.setupNeeded ?? []).length) fact(facts, 'Needs setup', `Add ${automation.setupNeeded.join(', ')} to config/profile.json. It is picked up on the next run.`);
   fact(facts, 'Last run', last ? `${displayTime(last.updatedAt || last.createdAt)} · ${STATE_LABELS[last.state] ?? last.state}` : '—');
   fact(facts, automation.usesModel ? 'Model' : 'Runs on', automation.usesModel ? (automation.modelLabel ?? 'Qwen 3.5 9B on Ollama') : isActive ? 'This PC, no model needed' : '—');
 
