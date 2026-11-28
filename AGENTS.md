@@ -48,4 +48,4 @@ A Windows automation hub (Notion, GitHub, portfolio sync; mail, cold mail, proje
 
 ## Status
 
-Store, queue, server, CLI, the Apple-style dashboard, the approval inbox and the writer engine are built and tested. LinkedIn posting was retired on 2026-11-28 (Phase 0 of `docs/automation-hub-plan.md`). The mail desk and daily brief are built and tested against fakes; live Gmail is untested until the owner connects an account. UI work follows `DESIGN.md`. The "Automation Hub" logon task is not registered on this PC.
+Store, queue, server, CLI, the Apple-style dashboard, the approval inbox and the writer engine are built and tested. LinkedIn posting was retired on 2026-11-28 (Phase 0 of `docs/automation-hub-plan.md`). The mail desk and daily brief run live on the owner's Archeos Gmail account (connected 2026-11-28, automatic sending on). UI work follows `DESIGN.md`. The "Automation Hub" logon task was registered on 2026-11-29: at sign-in it runs `conhost.exe --headless node.exe X:\Projects\loom\src\server.mjs` with up to 3 restarts; inspect it with `Get-ScheduledTask -TaskName 'Automation Hub'` before changing it.

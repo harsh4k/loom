@@ -44,8 +44,14 @@ Auto-approve per automation is not built; nothing sends without a click.
 | A. `classify` | sorting and labelling | local Qwen on Ollama (`qwen3.5:9b` in `src/model.mjs`) |
 | B. `write` | anything a person reads | the Codex CLI on your ChatGPT plan, `codex exec` read-only, in an empty temp folder, answer shaped by a JSON schema |
 
-Not yet checked: whether OpenAI's ChatGPT plan terms cover unattended
-scheduled `codex exec` runs. Read them before the first scheduled writing job.
+Checked 2026-11-29: OpenAI's docs call API keys "the right default for
+automation" and ChatGPT sign-in the advanced option, and list wanting plan rate
+limits instead of API billing as a valid reason for it
+(learn.chatgpt.com/docs/non-interactive-mode, learn.chatgpt.com/docs/auth). The
+Terms of Use forbid circumventing rate limits; nothing found forbids personal
+scheduled use. Verdict: gray, leaning allowed. Each draft counts against the
+plan's 5-hour and weekly allowance; about 30 a day is small, but if Codex starts
+answering with usage-limit errors, switch the engine to an API key.
 
 **0.3b Fixes found on the way. Done.** The hub ran `whoami` and `icacls` by bare
 name, so a planted copy earlier in PATH could fake the user the data folder is
