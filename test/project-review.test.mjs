@@ -197,3 +197,29 @@ test('keeps the 12 most recently pushed repos and writes every repo in the page 
   assert.equal(blocks.filter((block) => block.type === 'to_do').length, 36);
   assert.doesNotMatch(calls[0].prompt, /"repo-0"/);
 });
+
+test('degrades CI to none when a fine-grained GitHub token cannot read Actions runs', async (t) => {
+  const { job, writes } = await fixture(t);
+  const originalRun = job.run;
+  assert.equal(typeof originalRun, 'function');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'loom-review-403-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const restricted = createProjectReviewJob({
+    connections: () => ({ token: (p) => (p === 'github' ? KEY : 'notion-test-key') }),
+    openLedger: () => openLedger(path.join(dir, 'hub.sqlite')),
+    fetch: async (url, init = {}) => {
+      const { hostname, pathname } = new URL(url);
+      if (hostname === 'api.notion.com' && pathname.endsWith('/children')) return json({ results: [], has_more: false });
+      if (hostname === 'api.notion.com' && pathname === '/v1/pages') { writes.push(JSON.parse(init.body)); return json({ id: 'r-403', url: 'https://notion.so/r-403' }); }
+      if (pathname === '/user/repos') return json([repo('atlas')]);
+      if (pathname.endsWith('/actions/runs')) return json({ message: 'Resource not accessible by personal access token' }, 403);
+      return json([]);
+    },
+    engine: { write: async () => null },
+    readRuns: () => [],
+    now: () => new Date(NOW),
+  });
+  const result = await restricted.run({ runId: 'r-403' });
+  assert.match(result.summary, /1 repo \(facts only\)/);
+  assert.match(blockLines(writes.at(-1).children).join('\n'), /no success or failure reported/);
+});

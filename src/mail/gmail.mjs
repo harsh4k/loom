@@ -114,6 +114,20 @@ export function createGmail({ accessToken, fetch: fetchImpl = fetch }) {
       const result = await call(`/messages?q=${q}&maxResults=${Math.min(max, 100)}`, { signal });
       return (result.messages ?? []).map((item) => ({ id: item.id, threadId: item.threadId }));
     },
+    // Thread IDs with any non-self message (including bounces/spam) after `afterSeconds`, or null if truncated.
+    async listInboundThreads({ afterSeconds, signal } = {}) {
+      const ids = new Set();
+      let pageToken = '';
+      for (let page = 0; page < 5; page++) {
+        const q = encodeURIComponent(`-from:me after:${Math.floor(afterSeconds)}`);
+        const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+        const result = await call(`/messages?includeSpamTrash=true&q=${q}&maxResults=100${tokenParam}`, { signal });
+        for (const item of result.messages ?? []) if (item.threadId) ids.add(item.threadId);
+        if (!result.nextPageToken) return ids;
+        pageToken = result.nextPageToken;
+      }
+      return null;
+    },
     // Whether this account has ever sent mail to the address (its own Sent folder decides).
     async hasWrittenTo(address, { signal } = {}) {
       const clean = String(address ?? '').toLowerCase();

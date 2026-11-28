@@ -71,6 +71,13 @@ export function openLeads(dbPath, { now = () => Date.now() } = {}) {
       return db.prepare(`SELECT * FROM leads WHERE state = 'emailing' AND step BETWEEN 1 AND ? ORDER BY last_sent_at`).all(gapDays.length).map(asLead)
         .filter((lead) => now - Date.parse(lead.lastSentAt) >= gapDays[lead.step - 1] * 86_400_000);
     },
+    // Closes sequences that finished every scheduled follow-up and stayed quiet past `graceDays`.
+    finishCompleted(now, gapDays, graceDays = 14) {
+      const cutoff = new Date(now - graceDays * 86_400_000).toISOString();
+      return Number(db.prepare(`UPDATE leads SET state = 'done', note = ?, updated_at = ?
+        WHERE state = 'emailing' AND step > ? AND last_sent_at IS NOT NULL AND last_sent_at <= ?`)
+        .run('Sequence completed with no reply.', stamp(), gapDays.length, cutoff).changes);
+    },
     emailing: () => db.prepare(`SELECT * FROM leads WHERE state = 'emailing'`).all().map(asLead),
     // Recorded by the sender after Gmail accepted the mail.
     markSent(id, { step, threadId, messageId }) {

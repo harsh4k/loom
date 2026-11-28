@@ -56,18 +56,33 @@ export function createColdMailJob({ openLeads, findLeads, gmailFor, google, engi
         const day = localDate(new Date(now()), timeZone);
         const gmail = gmailFor(settings.account);
         const totals = { found: 0, replies: 0, sent: 0, waiting: 0, held: 0 };
-        // Record the attempt before querying, so a failed mirror batch does not repeat all day.
+        // Record the day only after Overpass answers, so a retryable mirror outage can be retried.
         if (leads.waitingFirst(Math.max(settings.perDay, 1)).length < Math.max(settings.perDay, 1) && leads.meta('lastFindDay') !== day) {
           context.report?.(`Looking up business contact details in ${settings.area}.`);
+          const found = await findLeads({ area: settings.area, signal: context.signal });
           leads.setMeta('lastFindDay', day);
-          totals.found = leads.addFound(await findLeads({ area: settings.area, signal: context.signal }));
+          totals.found = leads.addFound(found);
         }
-        for (const lead of leads.emailing()) {
-          if (!lead.threadId) continue;
-          const thread = await gmail.getThread(lead.threadId, { signal: context.signal });
-          const state = recordThreadResponse(leads, lead, thread, settings.account);
-          if (state === 'replied' || state === 'optout') totals.replies++;
+        const activeLeads = leads.emailing().filter((lead) => lead.threadId);
+        if (activeLeads.length) {
+          let candidateThreads = null;
+          if (typeof gmail.listInboundThreads === 'function') {
+            const lastCheck = Number(leads.meta('lastReplyCheckMs')) || 0;
+            const checkStart = now();
+            const afterSeconds = lastCheck > 0 ? Math.max(0, (lastCheck - 5 * 60_000) / 1000) : 0;
+            if (afterSeconds > 0) candidateThreads = await gmail.listInboundThreads({ afterSeconds, signal: context.signal });
+            leads.setMeta('lastReplyCheckMs', String(checkStart));
+          }
+          for (const lead of activeLeads) {
+            if (candidateThreads && !candidateThreads.has(lead.threadId)) continue;
+            const thread = await gmail.getThread(lead.threadId, { signal: context.signal });
+            const state = recordThreadResponse(leads, lead, thread, settings.account);
+            if (state === 'replied' || state === 'optout') totals.replies++;
+          }
+        } else if (typeof gmail.listInboundThreads === 'function' && !leads.meta('lastReplyCheckMs')) {
+          leads.setMeta('lastReplyCheckMs', String(now()));
         }
+        leads.finishCompleted(now(), settings.followUpDays);
 
         const inbox = openInbox();
         try {

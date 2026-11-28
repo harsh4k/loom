@@ -210,3 +210,38 @@ test('the mail hub registers cold mail and checks the specific sending account',
   profile.coldMail.account = ACCOUNT;
   assert.equal(hub.isReady(automation, profile), true);
 });
+
+test('a retryable Overpass failure does not lock out the same day’s retry, and delta reply checks skip quiet threads', async (t) => {
+  let failLookup = true;
+  let threadReads = 0;
+  const app = await setup(t, { found: [lead(1)] });
+  const originalGetThread = app.gmail.getThread;
+  app.gmail.getThread = async (id) => { threadReads++; return originalGetThread(id); };
+  app.gmail.listInboundThreads = async () => new Set();
+
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'loom-cold-retry-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dbPath = path.join(dir, 'hub.sqlite');
+  let tries = 0;
+  const retryJob = createColdMailJob({
+    openLeads: () => openLeads(dbPath),
+    findLeads: async () => { tries++; if (failLookup) throw new Error('Overpass 504'); return [lead(9)]; },
+    gmailFor: () => app.gmail,
+    google: { connected: () => true, secrets: () => [] },
+    engine: { write: async () => ({ subject: 'Hi Business 9', body: 'Hello there.' }) },
+    openInbox: () => openInbox(dbPath),
+    reviewerFor: (inbox) => createInboxReviewer({ inbox, senders: { 'cold-email': async () => ({ summary: 'Sent.' }) } }),
+    callListFile: path.join(dir, 'call-list.csv'),
+    profile: () => app.settings,
+  });
+  await assert.rejects(retryJob.run(context), /Overpass 504/);
+  failLookup = false;
+  await retryJob.run(context);
+  assert.equal(tries, 2, 'failed lookup did not mark the day complete');
+
+  await app.run(); // First send + records initial lastReplyCheckMs watermark.
+  threadReads = 0;
+  app.advance(60_000);
+  await app.run(); // Second run uses listInboundThreads (empty set) -> 0 getThread calls!
+  assert.equal(threadReads, 0, 'quiet threads are not fetched individually');
+});

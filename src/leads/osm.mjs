@@ -15,11 +15,17 @@ const cap = (limit) => Number.isInteger(limit) ? Math.max(1, Math.min(limit, 200
 
 export function leadQuery(area, limit = 400) {
   const place = JSON.stringify(String(area));
+  const areas = [
+    `area["name"=${place}]["boundary"="administrative"];`,
+    `area["name:en"=${place}]["boundary"="administrative"];`,
+    `area["name"=${place}]["admin_level"];`,
+    `area["name:en"=${place}]["admin_level"];`,
+  ].join('');
   const selectors = ['["shop"]', `["amenity"~"^(${AMENITIES})$"]`, '["office"]', '["craft"]',
     '["leisure"~"^(fitness_centre|sports_centre|dance)$"]'];
-  const businesses = selectors.map((filter) => `nwr(area.a)["name"]${filter}[!"website"][!"contact:website"][!"url"]${contactTags};`).join('');
-  return `[out:json][timeout:45];(area["name"=${place}]["boundary"="administrative"];area["name:en"=${place}]["boundary"="administrative"];)->.a;`
-    + `(${businesses})->.businesses;nwr.businesses${emailTags}->.email;`
+  const businesses = selectors.map((filter) => `nw(area.a)["name"]${filter}[!"website"][!"contact:website"][!"url"]${contactTags};`).join('');
+  return `[out:json][timeout:45];(${areas})->.a;`
+    + `(${businesses})->.businesses;nw.businesses${emailTags}->.email;`
     + `.email out tags ${cap(limit)};(.businesses; - .email;);out tags ${cap(limit)};`;
 }
 
@@ -66,7 +72,10 @@ export async function findLeads({ area, limit = 400, fetch: fetchImpl = fetch, s
         failures.push(`${host}: incomplete response`);
         continue;
       }
-      return json.elements.map(toLead).filter(Boolean).slice(0, cap(limit));
+      const leads = json.elements.map(toLead).filter(Boolean);
+      const withEmail = leads.filter((lead) => lead.email).slice(0, cap(limit));
+      const phoneOnly = leads.filter((lead) => !lead.email).slice(0, cap(limit));
+      return [...withEmail, ...phoneOnly];
     } catch (error) {
       if (signal?.aborted) throw error;
       failures.push(`${host}: ${error?.name === 'TimeoutError' ? 'timed out' : 'request failed'}`);

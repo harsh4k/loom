@@ -19,6 +19,7 @@ const GOOD = {
 
 test('output checks keep grounded text and drop invented names', () => {
   assert.deepEqual(ungrounded('Built with PowerShell and React 19', SOURCES), ['React', '19']);
+  assert.deepEqual(ungrounded('Serves 10 teams', 'Name: x\nREADME: Runs in 1000ms.'), ['10'], 'numbers must match whole tokens, never prefixes');
   assert.deepEqual(ungrounded('Writes an HTML report', SOURCES), []);
   const ok = checkDetails(GOOD, SOURCES);
   assert.equal(ok.ok, true);
@@ -159,12 +160,18 @@ test('rewrites its own section in place after a push, and leaves it alone once y
   assert.equal(text(world.blocks.get(world.children[3])), 'My own words');
 }));
 
-test('skips output that fails the checks and writes nothing', async () => tempDir(async (dir) => {
+test('skips output that fails the checks, retries once on the next run, and then parks repeated failures', async () => tempDir(async (dir) => {
   const world = fakeWorld({ description: 'Mine' });
-  const { job } = makeJob(dir, world, [{ description: 'Shipd is a Kubernetes operator used by Netflix and Stripe engineers.', features: GOOD.features }]);
-  assert.match((await job.run({ runId: 'x', report: () => {} })).summary, /Skipped Shipd \(the description named things not in the repo/);
+  const bad = { description: 'Shipd is a Kubernetes operator used by Netflix and Stripe engineers.', features: GOOD.features };
+  const { job, prompts } = makeJob(dir, world, [bad, GOOD]);
+  assert.match((await job.run({ runId: 'x1', report: () => {} })).summary, /Skipped Shipd \(the description named things not in the repo/);
   assert.equal(world.children.length, 0);
   assert.equal(world.page.properties.Description.rich_text[0].text.content, 'Mine');
+
+  // Next run retries once and succeeds when Qwen gives grounded output.
+  assert.match((await job.run({ runId: 'x2', report: () => {} })).summary, /updated Shipd/);
+  assert.equal(prompts.length, 2);
+  assert.equal(world.children.length, 5);
 }));
 
 test('undo restores the previous details, and refuses a brand-new section', async () => tempDir(async (dir) => {

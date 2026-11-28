@@ -106,6 +106,11 @@ export async function planSync({ repos, pages, github, ledger, now = new Date(),
     }
   }
 
+  const stacks = new Map();
+  const cachedStack = (repo) => {
+    if (!stacks.has(repo.fullName)) stacks.set(repo.fullName, stackFor(github, repo, signal));
+    return stacks.get(repo.fullName);
+  };
   const unlinkedNames = new Map(pages.filter((page) => !canonicalRepoUrl(page.githubUrl)).map((page) => [normalName(page.name), page]));
   for (const repo of listed) {
     const page = pageByUrl.get(repo.url);
@@ -120,7 +125,7 @@ export async function planSync({ repos, pages, github, ledger, now = new Date(),
         Name: pageName(repo.name),
         'GitHub URL': repo.htmlUrl,
         Description: repo.description,
-        'Tech Stack': await stackFor(github, repo, signal),
+        'Tech Stack': await cachedStack(repo),
         Status: startingStatus(repo, now),
         Type: '👤 Personal',
       };
@@ -130,7 +135,7 @@ export async function planSync({ repos, pages, github, ledger, now = new Date(),
     if (repo.archived && mayArchive(page.Status, hubValue(ledger, page.id, 'Status'))) addUpdate(page, 'Status', ARCHIVED);
     const writable = UPDATABLE.filter((field) => mayRewrite(page[field], hubValue(ledger, page.id, field)));
     for (const field of writable) {
-      const value = field === 'Description' ? repo.description : await stackFor(github, repo, signal);
+      const value = field === 'Description' ? repo.description : await cachedStack(repo);
       if (value && value !== page[field]) addUpdate(page, field, value);
     }
   }

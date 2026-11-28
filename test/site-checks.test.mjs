@@ -28,7 +28,11 @@ test('reports down sites, expiring certificates and broken links, and notifies o
     if (url === 'https://cafe.example/') return response(200, '<a href="/menu">Menu</a><a href="/gone">Old</a><a href="/api">API</a>');
     if (url === 'https://cafe.example/menu') return response(200);
     if (url === 'https://cafe.example/gone') return response(404);
-    if (url === 'https://cafe.example/api') return response(options.method === 'HEAD' ? 405 : 200);
+    if (url === 'https://cafe.example/api') {
+      if (options.method === 'HEAD') return response(405);
+      assert.equal(options.headers?.Range, 'bytes=0-0');
+      return response(200);
+    }
     if (url === 'https://shop.example/') { if (shopDown) throw new Error('ECONNREFUSED'); return response(200, ''); }
     if (url === 'http://old.example/') return response(200, '');
     throw new Error(`unexpected ${url}`);

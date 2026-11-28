@@ -102,20 +102,27 @@ async function collectFacts({ github, user, since, at, secrets, signal }) {
     .sort((a, b) => Date.parse(b.pushedAt) - Date.parse(a.pushedAt))
     .slice(0, 12);
   const redact = (value) => secrets.reduce((text, key) => text.replaceAll(key, '[redacted]'), value);
-  const facts = [];
-  for (const repo of repos) {
-    const { readmeChangedAt, ...activity } = await github.reviewActivity(repo, {
-      since: since.toISOString(), until: at.toISOString(), branchCutoff: cutoff, signal,
-    });
-    facts.push({
-      name: redact(repo.name), ...activity, pushedAt: day(repo.pushedAt), readmeChangedAt: day(readmeChangedAt),
-      readme: readmeStatus(repo, readmeChangedAt, user),
-      commits: { ...activity.commits, messages: activity.commits.messages.map(redact) },
-      issues: { ...activity.issues, titles: activity.issues.titles.map(redact) },
-      pullRequests: { ...activity.pullRequests, titles: activity.pullRequests.titles.map(redact) },
-      staleBranches: activity.staleBranches.map(redact),
-    });
-  }
+  const facts = new Array(repos.length);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < repos.length) {
+      signal?.throwIfAborted();
+      const index = cursor++;
+      const repo = repos[index];
+      const { readmeChangedAt, ...activity } = await github.reviewActivity(repo, {
+        since: since.toISOString(), until: at.toISOString(), branchCutoff: cutoff, signal,
+      });
+      facts[index] = {
+        name: redact(repo.name), ...activity, pushedAt: day(repo.pushedAt), readmeChangedAt: day(readmeChangedAt),
+        readme: readmeStatus(repo, readmeChangedAt, user),
+        commits: { ...activity.commits, messages: activity.commits.messages.map(redact) },
+        issues: { ...activity.issues, titles: activity.issues.titles.map(redact) },
+        pullRequests: { ...activity.pullRequests, titles: activity.pullRequests.titles.map(redact) },
+        staleBranches: activity.staleBranches.map(redact),
+      };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, repos.length) }, worker));
   return facts;
 }
 

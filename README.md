@@ -275,7 +275,7 @@ Every Sunday at 7:00 PM in your profile's time zone, Loom writes one Notion page
 
 ## Reel ideas
 
-Every Monday at 9:00 AM in your profile's time zone, Loom asks Codex for five 20–40 second Instagram Reel ideas and scripts in Indian English, validates the output locally, and adds each new idea as a Notion page in `reels.notionDatabaseId` with `Status` set to `Idea`. This is a draft pipeline only: it never posts to Instagram, calls the Instagram Graph API, or scrapes Instagram.
+Every Monday at 9:10 AM in your profile's time zone, Loom asks Codex for five 20–40 second Instagram Reel ideas and scripts in Indian English, validates the output locally, and adds each new idea as a Notion page in `reels.notionDatabaseId` with `Status` set to `Idea`. This is a draft pipeline only: it never posts to Instagram, calls the Instagram Graph API, or scrapes Instagram.
 
 Create a Notion database with properties **Name** (title), **Status** (select: `Idea`, `Scripted`, `Filmed`, `Posted`), **Hook** (text), and **Pillar** (select), share it with your Notion integration, and set `reels.notionDatabaseId` (plus optional `pillars`, `voice`, and `avoid`) in `config/profile.json`. Each page stores the script, caption, and hashtags in the body; ideas whose normalized first six hook words already appear in the database or earlier in the same batch are skipped, and every page creation is logged on the Changes page.
 

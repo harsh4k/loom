@@ -29,8 +29,21 @@ test('reads the first valid public email and phone and rejects names without con
 test('queries an administrative area, excludes website tags and limits both sets', () => {
   const ql = leadQuery('Mumbai', 50);
   assert.ok(ql.includes('area["name"="Mumbai"]["boundary"="administrative"]'));
+  assert.ok(ql.includes('area["name"="Mumbai"]["admin_level"]'));
   assert.ok(ql.includes('[!"website"][!"contact:website"][!"url"]'));
   assert.match(ql, /\.email out tags 50;.*out tags 50;$/);
+});
+
+test('findLeads keeps up to limit email leads and up to limit phone-only leads', async () => {
+  const elements = [
+    caf(1, { email: 'a@cafe.example' }),
+    caf(2, { email: 'b@cafe.example' }),
+    caf(3, { phone: '+91 98765 43210' }),
+    caf(4, { phone: '+91 98765 43211' }),
+  ];
+  const results = await findLeads({ area: 'Mumbai', limit: 2, servers: [servers[0]], fetch: async () => Response.json({ elements }) });
+  assert.equal(results.filter((lead) => lead.email).length, 2);
+  assert.equal(results.filter((lead) => !lead.email && lead.phone).length, 2);
 });
 
 test('Overpass retries the same query on 504 and network error and discards names-only results', async () => {
@@ -83,6 +96,9 @@ test('lead state persists, phone-only leads go to the call list, and follow-ups 
     assert.deepEqual(leads.dueFollowUp(now, [3, 7]).map(({ step }) => step), [2]);
     leads.markSent(email.id, { step: 3, threadId: 't1', messageId: 'm3' });
     assert.deepEqual(leads.dueFollowUp(now + 365 * day, [3, 7]), []);
+    assert.equal(leads.finishCompleted(now + 13 * day, [3, 7]), 0);
+    assert.equal(leads.finishCompleted(now + 14 * day, [3, 7]), 1);
+    assert.equal(leads.get(email.id).state, 'done');
   } finally {
     leads.close();
     await rm(dir, { recursive: true, force: true });

@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createReelIdeasJob, hookKey, REEL_IDEAS_SCHEMA } from '../src/jobs/reel-ideas.mjs';
+import { createReelIdeasJob, hookKey, hooksMatch, REEL_IDEAS_SCHEMA } from '../src/jobs/reel-ideas.mjs';
 import { openLedger } from '../src/ledger.mjs';
 import { REELS_WRITABLE_FIELDS, toProperties } from '../src/notion/client.mjs';
 import { resetProfile } from '../src/profile.mjs';
@@ -154,6 +154,8 @@ test('skips hooks matching an existing database page or an earlier idea in the s
     hookKey('Why Mumbai Cafes, Lose Bookings on Mobile?! Extra words'),
     'why mumbai cafes lose bookings on',
   );
+  assert.equal(hooksMatch('Why Mumbai cafes lose bookings on mobile', 'How Mumbai cafes lose mobile bookings fast'), true);
+  assert.equal(hooksMatch('Why Mumbai cafes lose bookings on mobile', 'How an AI call assistant handles missed enquiries'), false);
   const existingPages = [
     {
       id: 'existing-1',

@@ -108,7 +108,7 @@ export const AUTOMATIONS = Object.freeze([
     app: 'notion',
     status: 'active',
     description: 'Drafts five Instagram Reel ideas and scripts each Monday and adds each new one to your Notion Reels database as an Idea. Never posts to Instagram.',
-    schedule: { days: [1], time: '09:00', label: 'Mondays at 9:00 AM' },
+    schedule: { days: [1], time: '09:10', label: 'Mondays at 9:10 AM' },
     needs: ['reels.notionDatabaseId'],
     modelLabel: 'Codex writes the ideas',
     timeLimitMs: 15 * 60 * 1000,

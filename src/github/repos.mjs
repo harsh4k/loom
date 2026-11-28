@@ -62,9 +62,9 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
   }
 
   async function manifests(fullName, options) {
+    const entries = await Promise.all(MANIFESTS.map(async (name) => [name, await file(fullName, name, options)]));
     const found = {};
-    for (const name of MANIFESTS) {
-      const text = await file(fullName, name, options);
+    for (const [name, text] of entries) {
       if (typeof text === 'string' && text.length < 200_000) found[name] = text;
     }
     return found;
@@ -141,14 +141,17 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
     const names = [];
     const tipDates = new Map();
     for await (const batch of reviewPages(`${base}/branches`, {}, signal)) {
-      for (const { name, commit } of batch) {
-        const sha = commit.sha;
-        if (!tipDates.has(sha)) {
+      for (let offset = 0; offset < batch.length; offset += 10) {
+        const chunk = batch.slice(offset, offset + 10);
+        const unseen = [...new Set(chunk.map(({ commit }) => commit.sha).filter((sha) => !tipDates.has(sha)))];
+        await Promise.all(unseen.map(async (sha) => {
           const tip = await api('GET', `${base}/git/commits/${encodeURIComponent(sha)}`, { signal });
           tipDates.set(sha, Date.parse(tip.committer?.date));
+        }));
+        for (const { name, commit } of chunk) {
+          if (tipDates.get(commit.sha) <= cutoff) names.push(name);
+          if (names.length === 5) return names;
         }
-        if (tipDates.get(sha) <= cutoff) names.push(name);
-        if (names.length === 5) return names;
       }
     }
     return names;
@@ -156,7 +159,14 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
 
   async function latestActionsConclusion(base, defaultBranch, signal) {
     const query = new URLSearchParams({ branch: defaultBranch, per_page: '1' });
-    const result = await api('GET', `${base}/actions/runs?${query}`, { signal });
+    let result;
+    try {
+      result = await api('GET', `${base}/actions/runs?${query}`, { signal, allow404: true });
+    } catch (error) {
+      if (error instanceof HttpStatusError && error.status === 403) return 'none';
+      throw error;
+    }
+    if (!result) return 'none';
     if (!Array.isArray(result?.workflow_runs)) throw new Error('GitHub sent an unexpected workflow run list.');
     const conclusion = result.workflow_runs[0]?.conclusion;
     return conclusion === 'success' || conclusion === 'failure' ? conclusion : 'none';

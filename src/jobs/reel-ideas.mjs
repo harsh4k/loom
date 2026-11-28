@@ -56,16 +56,43 @@ const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && 
 const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
 const countWords = (value) => String(value ?? '').trim().split(/\s+/).filter(Boolean).length;
 
-export function hookKey(value) {
+const HOOK_STOPWORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from',
+  'is', 'are', 'was', 'were', 'be', 'how', 'why', 'what', 'when', 'your', 'you', 'our', 'this', 'that',
+]);
+
+function hookWords(value) {
   return String(value ?? '')
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
     .trim()
     .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 6)
-    .join(' ');
+    .filter(Boolean);
+}
+
+export function hookKey(value) {
+  return hookWords(value).slice(0, 6).join(' ');
+}
+
+function hookShingles(value) {
+  const content = hookWords(value).filter((word) => !HOOK_STOPWORDS.has(word));
+  const shingles = new Set(content);
+  for (let i = 0; i + 1 < content.length; i++) shingles.add(`${content[i]} ${content[i + 1]}`);
+  return shingles;
+}
+
+export function hooksMatch(left, right) {
+  const leftKey = hookKey(left);
+  const rightKey = hookKey(right);
+  if (!leftKey || !rightKey) return false;
+  if (leftKey === rightKey) return true;
+  const a = hookShingles(left);
+  const b = hookShingles(right);
+  if (a.size < 3 || b.size < 3) return false;
+  let overlap = 0;
+  for (const token of a) if (b.has(token)) overlap++;
+  return overlap / (a.size + b.size - overlap) >= 0.5;
 }
 
 export function validateIdeas(answer) {
@@ -167,7 +194,7 @@ export function createReelIdeasJob({ connections, openLedger, fetch: fetchImpl =
     report('Reading existing Reel ideas from Notion.');
     const existingPages = await notion.listPages({ signal });
     const existingHooks = existingPages.map((page) => (page.Hook || page.name || '').trim()).filter(Boolean);
-    const seen = new Set(existingHooks.map(hookKey).filter(Boolean));
+    const knownHooks = [...existingHooks];
 
     report('Writing 5 Reel ideas with Codex.');
     const { system, prompt } = buildPrompt(reels, existingHooks);
@@ -182,11 +209,11 @@ export function createReelIdeasJob({ connections, openLedger, fetch: fetchImpl =
       for (let index = 0; index < ideas.length; index++) {
         const idea = ideas[index];
         const key = hookKey(idea.hook);
-        if (!key || seen.has(key)) {
+        if (!key || knownHooks.some((prior) => hooksMatch(idea.hook, prior))) {
           skipped++;
           continue;
         }
-        seen.add(key);
+        knownHooks.push(idea.hook);
 
         signal?.throwIfAborted();
         const properties = { Name: idea.hook, Status: 'Idea', Hook: idea.hook, Pillar: idea.pillar };

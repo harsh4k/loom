@@ -46,15 +46,34 @@ export function pageLinks(html, base) {
   return [...found];
 }
 
+const LINK_CONCURRENCY = 5;
+
 export function createSiteChecksJob({ stateFile, notify, siteList = { list: () => [] }, fetch: fetchImpl = fetch, certificate = certificateDays, profile = getProfile, now = () => Date.now() }) {
-  async function get(url, { method = 'GET', timeoutMs, signal }) {
+  async function get(url, { method = 'GET', headers = {}, timeoutMs, signal }) {
     const started = now();
     const limit = AbortSignal.timeout(timeoutMs);
     const response = await fetchImpl(url, {
-      method, redirect: 'follow', headers: { 'User-Agent': 'Loom site check (owner monitoring)' },
+      method, redirect: 'follow', headers: { 'User-Agent': 'Loom site check (owner monitoring)', ...headers },
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
     });
     return { response, ms: now() - started };
+  }
+
+  async function checkLink(link, signal) {
+    try {
+      let { response } = await get(link, { method: 'HEAD', timeoutMs: LINK_TIMEOUT_MS, signal });
+      // Some servers refuse HEAD; ask for the first byte only so big assets aren't downloaded.
+      if (response.status === 405 || response.status === 501) {
+        await response.body?.cancel?.().catch(() => {});
+        ({ response } = await get(link, { headers: { Range: 'bytes=0-0' }, timeoutMs: LINK_TIMEOUT_MS, signal }));
+      }
+      const status = response.status;
+      await response.body?.cancel?.().catch(() => {});
+      return status >= 400 ? `${new URL(link).pathname} (${status})` : null;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return `${new URL(link).pathname} (no answer)`;
+    }
   }
 
   async function checkSite(site, { warnDays, signal }) {
@@ -82,19 +101,16 @@ export function createSiteChecksJob({ stateFile, notify, siteList = { list: () =
         problems.push(`the SSL check failed: ${String(error?.message ?? error).slice(0, 120)}`);
       }
     } else problems.push('it isn’t served over HTTPS');
-    const broken = [];
-    for (const link of html ? pageLinks(html, site.url) : []) {
-      if (signal?.aborted) break;
-      try {
-        let { response } = await get(link, { method: 'HEAD', timeoutMs: LINK_TIMEOUT_MS, signal });
-        // Some servers refuse HEAD; ask again properly before calling a link broken.
-        if (response.status === 405 || response.status === 501) ({ response } = await get(link, { timeoutMs: LINK_TIMEOUT_MS, signal }));
-        if (response.status >= 400) broken.push(`${new URL(link).pathname} (${response.status})`);
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        broken.push(`${new URL(link).pathname} (no answer)`);
+    const links = html ? pageLinks(html, site.url) : [];
+    const results = new Array(links.length).fill(null);
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(LINK_CONCURRENCY, links.length) }, async () => {
+      while (cursor < links.length && !signal?.aborted) {
+        const index = cursor++;
+        results[index] = await checkLink(links[index], signal);
       }
-    }
+    }));
+    const broken = results.filter(Boolean);
     if (broken.length) problems.push(`${broken.length} broken ${broken.length === 1 ? 'link' : 'links'}: ${broken.slice(0, 5).join(', ')}${broken.length > 5 ? ', …' : ''}`);
     return { problems, ms };
   }

@@ -35,8 +35,10 @@ const SYSTEM = [
 async function readState(file) {
   try {
     const value = JSON.parse(await readFile(file, 'utf8'));
-    return value && typeof value.pages === 'object' ? value : { pages: {} };
-  } catch { return { pages: {} }; }
+    const pages = value && typeof value.pages === 'object' ? value.pages : {};
+    const retries = value && typeof value.retries === 'object' ? value.retries : {};
+    return { pages, retries };
+  } catch { return { pages: {}, retries: {} }; }
 }
 async function writeState(file, state) {
   await writeFile(`${file}.tmp`, `${JSON.stringify(state, null, 2)}\n`);
@@ -121,12 +123,19 @@ export function createProjectDetailsJob({ connections, openLedger, askJson, stat
           report(`Writing details for ${name} with Qwen.`);
           const output = await askJson({ system: SYSTEM, prompt: `<repo>\n${sources}\n</repo>\n\nWrite the JSON for this project now.`, schema: SCHEMA, signal });
           const checked = checkDetails(output, sources);
-          state.pages[page.id] = repo.pushedAt;
           if (!checked.ok) {
             skipped.push(`${name} (${checked.reason})`);
+            if (state.retries[page.id] === repo.pushedAt) {
+              state.pages[page.id] = repo.pushedAt;
+              delete state.retries[page.id];
+            } else {
+              state.retries[page.id] = repo.pushedAt;
+            }
             await writeState(stateFile, state);
             continue;
           }
+          state.pages[page.id] = repo.pushedAt;
+          delete state.retries[page.id];
           const details = { description: checked.description, features: checked.features };
           const before = section.kind === 'existing' ? { description: section.last.description, features: section.last.features } : null;
           const change = ledger.begin({ runId, jobId: JOB_ID, target: TARGET, targetId: page.id, field: 'details', label: `${name}: project details`, before, after: details });

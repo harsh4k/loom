@@ -150,12 +150,19 @@ export function createPageLook({ notion, ledger, askJson, runId, jobId, signal, 
     for (const page of pages) {
       if (signal?.aborted) throw signal.reason ?? new Error('Stopped.');
       try {
-        const blocks = await notion.listChildren(page.id, { signal });
-        await intro(page, blocks);
-        if (icons < ICONS_PER_RUN && page.icon === null) {
+        const details = ledger.lastWritten(SECTION_TARGET, page.id, 'details');
+        const sectionDetails = details && details !== UNDONE ? details : null;
+        const lastIntro = ledger.lastWritten(SECTION_TARGET, page.id, 'intro');
+        const nextIntro = introText(page, sectionDetails);
+        const needsIntroCheck = lastIntro !== UNDONE && Boolean(nextIntro)
+          && !(lastIntro && typeof lastIntro === 'object' && lastIntro.text === nextIntro);
+        if (needsIntroCheck) {
+          const blocks = await notion.listChildren(page.id, { signal });
+          await intro(page, blocks);
+        }
+        if (icons < ICONS_PER_RUN && page.icon === null && ledger.lastWritten(PAGE_TARGET, page.id, 'icon') === undefined) {
           icons++;
-          const details = ledger.lastWritten(SECTION_TARGET, page.id, 'details');
-          await icon(page, introText(page, details && details !== UNDONE ? details : null) || page.Description, taken);
+          await icon(page, nextIntro || page.Description, taken);
         }
       } catch (error) {
         if (isRetryable(error) || signal?.aborted) throw error;
