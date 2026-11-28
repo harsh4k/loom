@@ -66,19 +66,30 @@ export function createColdMailJob({ openLeads, findLeads, gmailFor, google, engi
         const activeLeads = leads.emailing().filter((lead) => lead.threadId);
         if (activeLeads.length) {
           let candidateThreads = null;
-          if (typeof gmail.listInboundThreads === 'function') {
+          const checkStart = now();
+          const delta = typeof gmail.listInboundThreads === 'function';
+          if (delta) {
             const lastCheck = Number(leads.meta('lastReplyCheckMs')) || 0;
-            const checkStart = now();
             const afterSeconds = lastCheck > 0 ? Math.max(0, (lastCheck - 5 * 60_000) / 1000) : 0;
             if (afterSeconds > 0) candidateThreads = await gmail.listInboundThreads({ afterSeconds, signal: context.signal });
-            leads.setMeta('lastReplyCheckMs', String(checkStart));
           }
+          // One unreadable thread must not stop the run; it is read again next time, because the
+          // check time only moves forward when every thread was read.
+          let unread = 0;
           for (const lead of activeLeads) {
             if (candidateThreads && !candidateThreads.has(lead.threadId)) continue;
-            const thread = await gmail.getThread(lead.threadId, { signal: context.signal });
+            let thread;
+            try { thread = await gmail.getThread(lead.threadId, { signal: context.signal }); }
+            catch (error) {
+              if (context.signal?.aborted) throw error;
+              unread++;
+              context.report?.(`Couldn’t read the thread with ${lead.name}: ${error?.message ?? error}`);
+              continue;
+            }
             const state = recordThreadResponse(leads, lead, thread, settings.account);
             if (state === 'replied' || state === 'optout') totals.replies++;
           }
+          if (delta && !unread) leads.setMeta('lastReplyCheckMs', String(checkStart));
         } else if (typeof gmail.listInboundThreads === 'function' && !leads.meta('lastReplyCheckMs')) {
           leads.setMeta('lastReplyCheckMs', String(now()));
         }

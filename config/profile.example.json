@@ -50,6 +50,9 @@
     "warnDays": 14
   },
   "reels": {
+    "studio": "Your Studio",
+    "handle": "your.instagram.handle",
+    "about": "a small web and AI studio in your city",
     "pillars": [
       "website before/after",
       "AI call assistant demo",

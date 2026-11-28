@@ -44,10 +44,12 @@ test('cold mail and account contact links are normalized with safe defaults', ()
 
 test('reels settings are normalized with safe defaults', () => {
   assert.deepEqual(normalizeProfile().reels, {
-    pillars: [], voice: '', avoid: '', notionDatabaseId: '',
+    pillars: [], studio: '', handle: '', about: '', voice: '', avoid: '', notionDatabaseId: '',
   });
+  assert.equal(normalizeProfile({ reels: { handle: 'bad handle!' } }).reels.handle, '', 'a handle with spaces or symbols is dropped');
   const profile = normalizeProfile({
     reels: {
+      studio: ' Test Studio ', handle: '@test.studio', about: ' a small studio ',
       pillars: [' website before/after ', '', 42, 'design tips'],
       voice: ' Direct Indian English. ',
       avoid: ' Hype ',
@@ -56,6 +58,7 @@ test('reels settings are normalized with safe defaults', () => {
   });
   assert.deepEqual(profile.reels, {
     pillars: ['website before/after', 'design tips'],
+    studio: 'Test Studio', handle: 'test.studio', about: 'a small studio',
     voice: 'Direct Indian English.',
     avoid: 'Hype',
     notionDatabaseId: '99999999-8888-7777-6666-555555555555',

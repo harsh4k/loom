@@ -78,8 +78,12 @@ function normalizeReels(raw) {
     .map((item) => text(item).slice(0, 120))
     .filter(Boolean)
     .slice(0, 20);
+  const handle = text(reels.handle).replace(/^@+/, '').slice(0, 60);
   return {
     pillars,
+    studio: text(reels.studio).slice(0, 120),
+    handle: /^[A-Za-z0-9._]+$/.test(handle) ? handle : '',
+    about: text(reels.about).slice(0, 200),
     voice: text(reels.voice).slice(0, 1000),
     avoid: text(reels.avoid).slice(0, 1000),
     notionDatabaseId: text(reels.notionDatabaseId),

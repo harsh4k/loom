@@ -245,3 +245,28 @@ test('a retryable Overpass failure does not lock out the same day’s retry, and
   await app.run(); // Second run uses listInboundThreads (empty set) -> 0 getThread calls!
   assert.equal(threadReads, 0, 'quiet threads are not fetched individually');
 });
+
+test('one unreadable thread does not stop the run, and its reply check is not skipped next time', async (t) => {
+  const app = await setup(t, { found: [lead(1), lead(2)] });
+  await app.run();
+  const original = app.gmail.getThread;
+  const broken = app.getLead(lead(1).id).threadId;
+  let failing = true;
+  app.gmail.getThread = async (id, options) => {
+    if (failing && id === broken) throw new Error('Gmail 500');
+    return original(id, options);
+  };
+  app.gmail.listInboundThreads = async () => new Set([broken, app.getLead(lead(2).id).threadId]);
+  const watermark = () => { const leads = openLeads(path.join(path.dirname(app.callList), 'hub.sqlite')); try { return leads.meta('lastReplyCheckMs'); } finally { leads.close(); } };
+  await app.run(); // records the first watermark
+  const before = watermark();
+  app.reply(lead(1).id, lead(1).email, 'Stop emailing me please.');
+  app.advance(60_000);
+  await app.run();
+  assert.equal(watermark(), before, 'the check time stays put while a thread could not be read');
+  failing = false;
+  app.advance(60_000);
+  await app.run();
+  assert.equal(app.getLead(lead(1).id).state, 'optout');
+  assert.notEqual(watermark(), before);
+});

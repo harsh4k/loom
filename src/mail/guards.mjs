@@ -8,12 +8,23 @@
 
 const NO_REPLY = /^(?:no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounce[s]?|notifications?|alerts?)(?:[+._-].*)?@/i;
 const BULK_PRECEDENCE = /^(?:bulk|list|junk|auto_reply)$/i;
-export const OPT_OUT = /\b(unsubscribe|stop|remove me|not interested|no thanks|don['’]?t (?:email|mail|contact)|do not (?:email|mail|contact))\b/i;
+// Only explicit requests count: an opt-out mutes the address for every mail job, so a bare
+// "stop" ("bus stop", "non-stop", "stop the old site") must not trigger it.
+export const OPT_OUT = new RegExp([
+  String.raw`\bunsubscribe\b`,
+  String.raw`\bremove (?:me|us|my (?:e-?mail|address))\b`,
+  String.raw`\btake (?:me|us) off\b`,
+  String.raw`\bleave (?:me|us) alone\b`,
+  String.raw`\bstop (?:e-?mailing|mailing|contacting|messaging|writing to|sending (?:me|us|these|this|e-?mails?|mails?|messages?))\b`,
+  String.raw`\b(?:don['’]?t|do not|never) (?:e-?mail|mail|contact|message|write to) (?:me|us)\b(?! (?:the|a|an|it|that|this|those|these)\b)`,
+].join('|'), 'i');
+// A reply that is only the word, as the cold-mail footer asks for: "Stop", "STOP.", "Stop, please."
+const ONLY_STOP = /^\s*(?:please\s+)?(?:stop|unsubscribe)[\s,.!]*(?:please|thanks|thank you)?[\s.!]*$/i;
 
 export function askedToStop(message) {
   const start = String(message.text ?? '').slice(0, 600);
-  const reply = start.split(/^\s*(?:>|On .+ wrote:\s*$|-+\s*Original Message\s*-+)/im, 1)[0];
-  return OPT_OUT.test(reply);
+  const reply = start.split(/^\s*(?:>|On .+ wrote:\s*$|On .+$\n^.*wrote:\s*$|-+\s*Original Message\s*-+)/im, 1)[0];
+  return ONLY_STOP.test(reply.trim().split('\n', 1)[0]) || OPT_OUT.test(reply);
 }
 
 const domainOf = (address) => String(address ?? '').toLowerCase().split('@')[1] ?? '';

@@ -44,6 +44,7 @@ async function fixture(t, { answer = FIVE_IDEAS(), existingPages = [], failOnCre
     name: 'Test Studio',
     timeZone: 'Asia/Kolkata',
     reels: {
+      studio: 'Archeos Studios', handle: 'archeos.studio', about: 'a small Mumbai web and AI studio',
       pillars: ['website before/after', 'AI call assistant demo', 'design tips'],
       voice: 'Direct, practical Indian English.',
       avoid: 'Fake metrics and hype.',
