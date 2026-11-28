@@ -10,7 +10,7 @@ class Element {
     this.hidden = false;
     this._textContent = '';
     this.textContentWrites = 0;
-    this.classList = { toggle() {} };
+    this.classList = { toggle() {}, replace() {} };
   }
   get textContent() { return this._textContent; }
   set textContent(value) { this._textContent = String(value); this.textContentWrites++; }
@@ -66,6 +66,8 @@ async function bootDashboard(snapshots) {
 
 const AUTOMATIONS = [
   { id: 'linkedin-draft', name: 'LinkedIn posts', app: 'linkedin', status: 'active', description: '', schedule: { days: [2, 4], time: '08:00', label: '' } },
+  { id: 'mail-desk', name: 'Mail desk', app: 'gmail', status: 'active', description: '', schedule: { everyMinutes: 30, from: '07:00', to: '23:00', label: 'Every 30m' }, usesModel: true },
+  { id: 'site-checks', name: 'Client site checks', app: 'web', status: 'active', description: '', schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: '09:00', label: 'Daily' }, needsSites: true, ready: false },
   { id: 'notion-projects', name: 'Notion projects', app: 'notion', status: 'planned', description: '', schedule: null },
 ];
 const run = { runId: 'run-1', jobId: 'linkedin-draft', state: 'running', summary: 'Working' };
@@ -95,4 +97,12 @@ test('dashboard ships local brand marks for every listed automation app', async 
     assert.match(html, new RegExp(`<symbol id="brand-${app}" viewBox="0 0 24 24">`), app);
   }
   assert.doesNotMatch(html, /https?:\/\/(?!www\.w3\.org)/, 'no third-party requests');
+});
+
+test('overview tiles show repeating schedules and unready states accurately', async () => {
+  const dashboard = await bootDashboard([snapshot(null)]);
+  const grid = dashboard.elements.get('#automation-grid');
+  const footers = grid.children.map((li) => li.children[0].children.at(-1).textContent);
+  assert.match(footers[1], /^Next run /);
+  assert.equal(footers[2], 'Add a site on this page to start daily checks');
 });

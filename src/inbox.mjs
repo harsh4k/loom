@@ -114,6 +114,12 @@ export function openInbox(dbPath) {
       return [...waiting, ...decided].map(asItem);
     },
     waitingCount: () => Number(db.prepare(`SELECT COUNT(*) AS count FROM inbox_items WHERE state = 'awaiting'`).get().count),
+    countsSince(isoTimestamp) {
+      const rows = db.prepare(`SELECT state, COUNT(*) AS count FROM inbox_items WHERE updated_at >= ? AND state IN ('sent', 'failed') GROUP BY state`).all(String(isoTimestamp));
+      const counts = { sent: 0, failed: 0 };
+      for (const row of rows) counts[row.state] = Number(row.count);
+      return counts;
+    },
     edit(id, body) {
       const result = db.prepare(`UPDATE inbox_items SET body = ?, updated_at = ? WHERE id = ? AND state = 'awaiting'`).run(text(body, BODY_LIMIT), now(), id);
       if (result.changes !== 1) throw new InboxError('Only an item that is still waiting can be edited.', 'NOT_WAITING');

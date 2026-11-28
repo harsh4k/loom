@@ -69,7 +69,26 @@ test('write explains a missing CLI, a failed run and an answer that is not JSON'
   const missing = createEngine({ askJson: async () => ({}), stop: fakeStop, codexPath: () => null, spawn: fakeCodex().spawn });
   await assert.rejects(missing.write({ prompt: 'x', schema: SCHEMA }), { code: 'ENGINE_SETUP', message: /codex login/ });
   const failed = createEngine({ askJson: async () => ({}), stop: fakeStop, codexPath: 'codex.exe', spawn: fakeCodex({ code: 1, stderr: 'line one\nYou have hit your usage limit.' }).spawn });
-  await assert.rejects(failed.write({ prompt: 'x', schema: SCHEMA }), /code 1: line one You have hit your usage limit\./);
+  await assert.rejects(failed.write({ prompt: 'x', schema: SCHEMA }), { retryable: true, message: /code 1: line one You have hit your usage limit\./ });
+  const echoed = [
+    'OpenAI Codex v0.171.0',
+    '--------',
+    'workdir: C:\\Temp',
+    '--------',
+    'user',
+    'CONFIDENTIAL CLIENT EMAIL BODY '.repeat(20),
+    'ERROR: You’ve hit your usage limit. Try again at 5:38 AM.',
+    'ERROR: You’ve hit your usage limit. Try again at 5:38 AM.',
+  ].join('\n');
+  const rateLimited = createEngine({ askJson: async () => ({}), stop: fakeStop, codexPath: 'codex.exe', spawn: fakeCodex({ code: 1, stderr: echoed }).spawn });
+  await assert.rejects(rateLimited.write({ prompt: 'secret', schema: SCHEMA }), (error) => {
+    assert.equal(error.retryable, true);
+    assert.doesNotMatch(error.message, /CONFIDENTIAL/);
+    assert.match(error.message, /ERROR: You’ve hit your usage limit/);
+    return true;
+  });
+  const permanent = createEngine({ askJson: async () => ({}), stop: fakeStop, codexPath: 'codex.exe', spawn: fakeCodex({ code: 1, stderr: 'ERROR: Invalid JSON schema' }).spawn });
+  await assert.rejects(permanent.write({ prompt: 'x', schema: SCHEMA }), (error) => error.retryable !== true && /Invalid JSON schema/.test(error.message));
   const garbled = createEngine({ askJson: async () => ({}), stop: fakeStop, codexPath: 'codex.exe', spawn: fakeCodex({ answer: 'Sure! Here is your email:' }).spawn });
   await assert.rejects(garbled.write({ prompt: 'x', schema: SCHEMA }), /wasn’t the JSON/);
   await assert.rejects(garbled.write({ prompt: 'x' }), TypeError);

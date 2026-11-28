@@ -228,10 +228,13 @@ export function createPortfolioSyncJob({ connections, openLedger, fetch: fetchIm
       for (const entry of plan.added) {
         const picture = made.get(`${entry.id}.webp`);
         if (!picture) continue;
+        const imagePath = `${portfolioTarget().images}/${entry.id}.webp`;
         report(`Adding the ${entry.title} card picture to your portfolio.`);
+        const imgChange = ledger.begin({ runId, jobId: JOB_ID, target: 'portfolio-image', targetId: `${ready.repo}/${imagePath}`, field: 'image', label: `Portfolio image: ${entry.title}`, before: null, after: { path: imagePath } });
         try {
-          await ready.github.putContent(ready.repo, `${portfolioTarget().images}/${entry.id}.webp`, { bytes: picture.bytes, message: `Portfolio: card picture for ${entry.title} (by the automation hub)`, signal });
-        } catch (error) { throw explain(error); }
+          const uploaded = await ready.github.putContent(ready.repo, imagePath, { bytes: picture.bytes, message: `Portfolio: card picture for ${entry.title} (by the automation hub)`, signal });
+          ledger.applied(imgChange.id, { after: { path: imagePath, sha: uploaded.sha, commit: uploaded.commit } });
+        } catch (error) { ledger.failed(imgChange.id, error.message); throw explain(error); }
       }
       const text = `${JSON.stringify(plan.next, null, 2)}\n`;
       const parts = [

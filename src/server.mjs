@@ -305,7 +305,12 @@ async function handle(req, res, { store, queue, port, hub }) {
     }
     if (pathname === '/api/automations') {
       sendJson(res, 200, {
-        automations: AUTOMATIONS.map((item) => ({ ...item, enabled: hub?.settings ? hub.settings.isEnabled(item.id) : true, setupNeeded: missingSetup(item) })),
+        automations: AUTOMATIONS.map((item) => ({
+          ...item,
+          enabled: hub?.settings ? hub.settings.isEnabled(item.id) : true,
+          ready: hub?.isReady ? hub.isReady(item) : true,
+          setupNeeded: missingSetup(item),
+        })),
         timeZone: getProfile().timeZone,
       });
       return;

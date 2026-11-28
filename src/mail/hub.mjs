@@ -72,7 +72,11 @@ export function createMailParts({ dataDir, database, fetch: fetchImpl = fetch, e
   const dailyBrief = createDailyBriefJob({
     notify, nameOf,
     readSnapshot: () => { const store = openStore(dbPath); try { return store.getSnapshot(); } finally { store.close(); } },
-    readInbox: () => { const inbox = openInbox(dbPath); try { return { waiting: inbox.waitingCount(), items: inbox.list() }; } finally { inbox.close(); } },
+    readInbox: (sinceIso) => {
+      const inbox = openInbox(dbPath);
+      try { return { waiting: inbox.waitingCount(), items: inbox.list(), ...(sinceIso ? inbox.countsSince(sinceIso) : {}) }; }
+      finally { inbox.close(); }
+    },
   });
 
   return {

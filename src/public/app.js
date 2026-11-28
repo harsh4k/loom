@@ -61,8 +61,25 @@ function relativeTime(value) {
   if (hours < 24) return `${hours} hr ago`;
   return `${Math.round(hours / 24)} d ago`;
 }
-function nextScheduledRun(schedule, now = new Date()) {
-  if (!schedule || !Array.isArray(schedule.days) || !/^\d{2}:\d{2}$/.test(schedule.time ?? '')) return null;
+function nextScheduledRun(schedule, now = new Date(), lastFinishedAt = null) {
+  if (!schedule) return null;
+  if (Number.isInteger(schedule.everyMinutes) && schedule.everyMinutes >= 5) {
+    const today = zoneParts(now);
+    const pad = (n) => String(n).padStart(2, '0');
+    const clock = `${pad(today.hour)}:${pad(today.minute)}`;
+    const [fromH, fromM] = String(schedule.from ?? '00:00').split(':').map(Number);
+    if (schedule.from && clock < schedule.from) return zonedTime(today.year, today.month, today.day, fromH, fromM);
+    if (!schedule.to || clock < schedule.to) {
+      const base = lastFinishedAt ? new Date(Date.parse(lastFinishedAt) + schedule.everyMinutes * 60_000) : now;
+      const candidate = base > now ? base : now;
+      const candParts = zoneParts(candidate);
+      const candClock = `${pad(candParts.hour)}:${pad(candParts.minute)}`;
+      if (!schedule.to || (candParts.day === today.day && candClock < schedule.to)) return candidate;
+    }
+    const tomorrow = new Date(Date.UTC(today.year, today.month - 1, today.day + 1));
+    return zonedTime(tomorrow.getUTCFullYear(), tomorrow.getUTCMonth() + 1, tomorrow.getUTCDate(), fromH, fromM);
+  }
+  if (!Array.isArray(schedule.days) || !/^\d{2}:\d{2}$/.test(schedule.time ?? '')) return null;
   const [hours, minutes] = schedule.time.split(':').map(Number);
   const today = zoneParts(now);
   for (let offset = 0; offset <= 7; offset++) {
@@ -219,7 +236,8 @@ function renderOverview() {
   const live = automations.filter((item) => item.status === 'active');
   const running = live.filter((item) => ['running', 'queued'].includes(stateOf(item))).length;
   const failing = live.filter((item) => ['failed', 'interrupted'].includes(stateOf(item))).length;
-  const parts = [`${live.filter((item) => item.enabled !== false).length} on a schedule`];
+  const scheduledCount = live.filter((item) => item.enabled !== false && item.ready !== false && !(item.setupNeeded ?? []).length).length;
+  const parts = [`${scheduledCount} on a schedule`];
   if (running) parts.push(`${running} working now`);
   if (failing) parts.push(`${failing} need${failing === 1 ? 's' : ''} attention`);
   const planned = automations.length - live.length;
@@ -261,12 +279,13 @@ function renderOverview() {
     else if (last) detail = `${STATE_LABELS[last.state] ?? 'Updated'} ${relativeTime(last.updatedAt || last.createdAt)}: ${last.summary || ''}`;
     else detail = 'Hasn’t run yet.';
     const meta = node('span', 'tile-meta', detail);
-    const next = nextScheduledRun(automation.schedule);
+    const next = nextScheduledRun(automation.schedule, new Date(), last?.updatedAt || last?.createdAt);
     const setup = automation.setupNeeded ?? [];
+    const notReady = automation.ready === false ? (automation.needsSites ? 'Add a site on this page to start daily checks' : 'Connect your account on the Accounts page first') : '';
     const foot = node('span', 'tile-foot', automation.status !== 'active' ? 'Coming in a later step'
       : setup.length ? `Needs setup: add ${setup.join(', ')} to config/profile.json`
-      : automation.enabled === false ? 'Turned off. It won’t run on its schedule.'
-        : next ? `Next run ${displayTime(next)}` : 'No schedule');
+      : notReady || (automation.enabled === false ? 'Turned off. It won’t run on its schedule.'
+        : next ? `Next run ${displayTime(next)}` : 'No schedule'));
     clear(tile);
     tile.append(head, name, meta, foot);
     tile.setAttribute('aria-label', `${automation.name}, ${STATE_LABELS[state]}. ${detail}`);
@@ -298,12 +317,15 @@ function renderDetail() {
   const facts = $('#detail-facts');
   clear(facts);
   const last = latestRun(automation.id);
-  const next = nextScheduledRun(automation.schedule);
+  const next = nextScheduledRun(automation.schedule, new Date(), last?.updatedAt || last?.createdAt);
+  const ready = automation.ready !== false;
   fact(facts, 'Schedule', automation.schedule?.label ?? (isActive ? 'Manual only' : 'Not set up'));
-  fact(facts, 'Next run', isActive && next && automation.enabled !== false && !(automation.setupNeeded ?? []).length ? displayTime(next) : '—');
+  fact(facts, 'Next run', isActive && ready && next && automation.enabled !== false && !(automation.setupNeeded ?? []).length ? displayTime(next) : '—');
   if ((automation.setupNeeded ?? []).length) fact(facts, 'Needs setup', `Add ${automation.setupNeeded.join(', ')} to config/profile.json. It is picked up on the next run.`);
+  else if (isActive && !ready) fact(facts, 'Waiting on', automation.needsSites ? 'Add at least one site below to start daily checks.' : 'Connect your Gmail account on the Accounts page.');
   fact(facts, 'Last run', last ? `${displayTime(last.updatedAt || last.createdAt)} · ${STATE_LABELS[last.state] ?? last.state}` : '—');
-  fact(facts, automation.usesModel ? 'Model' : 'Runs on', automation.usesModel ? (automation.modelLabel ?? 'Qwen 3.5 9B on Ollama') : isActive ? 'This PC, no model needed' : '—');
+  const usesAnyModel = Boolean(automation.usesModel || automation.modelLabel);
+  fact(facts, usesAnyModel ? 'Model' : 'Runs on', usesAnyModel ? (automation.modelLabel ?? 'Qwen 3.5 9B on Ollama') : isActive ? 'This PC, no model needed' : '—');
 
   $('#detail-active').hidden = !isActive;
   $('#detail-planned').hidden = isActive;

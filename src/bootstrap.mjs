@@ -39,7 +39,12 @@ export const CONNECTIONS_FILE = 'connections.json';
 export const SETTINGS_FILE = 'hub-settings.json';
 export const PROJECT_DETAILS_FILE = 'project-details.json';
 export const SITE_LIST_FILE = 'site-list.json';
-const PRIVATE_FILES = [...SQLITE_FILES, LINKEDIN_ACCOUNT_FILE, LINKEDIN_LEDGER_FILE, CONNECTIONS_FILE, SETTINGS_FILE, GOOGLE_FILE, MAIL_STATE_FILE];
+export const SITE_CHECKS_FILE = 'site-checks.json';
+export const CALL_LIST_FILE = 'call-list.csv';
+const PRIVATE_FILES = [
+  ...SQLITE_FILES, LINKEDIN_ACCOUNT_FILE, LINKEDIN_LEDGER_FILE, CONNECTIONS_FILE,
+  SETTINGS_FILE, PROJECT_DETAILS_FILE, SITE_LIST_FILE, SITE_CHECKS_FILE, CALL_LIST_FILE, GOOGLE_FILE, MAIL_STATE_FILE,
+];
 
 // Every active automation's job, ready for the queue. The CLI and the hub both use this, so a
 // scheduled run and a dashboard run behave the same way.
@@ -167,7 +172,8 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
       automations: AUTOMATIONS, queue, store, settings, notify: createNotifier(),
       // Once a day: back up, then prune activity older than 90 days (run history is kept).
       backup: async () => {
-        const made = await backupIfDue({ dbPath, dir: backupDir, extraFiles: [SETTINGS_FILE, PROJECT_DETAILS_FILE].map((name) => path.join(DATA_DIR, name)) });
+        const extra = [SETTINGS_FILE, PROJECT_DETAILS_FILE, SITE_LIST_FILE, MAIL_STATE_FILE].map((name) => path.join(DATA_DIR, name));
+        const made = await backupIfDue({ dbPath, dir: backupDir, extraFiles: extra });
         if (made) store.pruneEvents(new Date(Date.now() - 90 * 24 * 60 * 60 * 1000));
       },
       log: (message) => console.log(message),
@@ -183,7 +189,11 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
     };
     app = await createServer({
       store, queue, host: '127.0.0.1', port,
-      hub: { jobIds: Object.keys(jobs), settings, connections, ledger, health, retries: scheduler.pendingRetries, undo, inbox, inboxReviewer, google, siteList },
+      hub: {
+        jobIds: Object.keys(jobs), settings, connections, ledger, health,
+        retries: scheduler.pendingRetries, undo, inbox, inboxReviewer, google, siteList,
+        isReady: (automation) => isReady(automation, getProfile()),
+      },
     });
     queue.resume();
     if (schedule) scheduler.start();

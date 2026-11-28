@@ -61,9 +61,23 @@ function stopTree(child) {
   else child.kill('SIGTERM');
 }
 
+const TRANSIENT_CODEX = /\b(usage limit|rate[- ]?limit|too many requests|try again at|overloaded|service unavailable|bad gateway|gateway timeout|timed out|connection reset|econnreset|etimedout)\b/i;
+
+function cleanCodexStderr(errText) {
+  const withoutPrompt = String(errText ?? '').replace(/\r?\n--------\r?\nuser\r?\n[\s\S]*?(?=\r?\nERROR:|\s*$)/, '');
+  const lines = [];
+  for (const raw of withoutPrompt.trim().split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line && lines.at(-1) !== line) lines.push(line);
+  }
+  const errors = lines.filter((line) => /^error:/i.test(line));
+  const summary = (errors.length ? errors : lines.slice(-3)).join(' ');
+  return summary.length > 300 ? summary.slice(-300) : summary;
+}
+
 export function createEngine({ askJson = createModel(), codexPath = findCodex, spawn = nodeSpawn, stop = stopTree, timeoutMs = WRITE_TIMEOUT_MS } = {}) {
   // `preamble: false` is only for checkLockdown, which must test the tools, not the instructions.
-  async function write({ system = '', prompt, schema, signal, preamble = true }) {
+  async function write({ system = '', prompt, schema, signal, preamble = true, onChildStarting, onChildStarted, onChildExited }) {
     if (!schema || typeof schema !== 'object') throw new TypeError('write needs a JSON schema for its answer.');
     const binary = typeof codexPath === 'function' ? codexPath() : codexPath;
     if (!binary) throw new EngineSetupError('The Codex CLI wasn’t found. Install the Codex app or run `npm i -g @openai/codex`, sign in with `codex login`, or set engine.codexPath in config/profile.json.');
@@ -76,21 +90,35 @@ export function createEngine({ askJson = createModel(), codexPath = findCodex, s
       const [command, commandArgs] = binary.endsWith('.js') ? [process.execPath, [binary, ...args]] : [binary, args];
       signal?.throwIfAborted();
       const stderr = await new Promise((resolve, reject) => {
-        const child = spawn(command, commandArgs, { cwd: work, windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
+        onChildStarting?.();
+        let child;
+        try {
+          child = spawn(command, commandArgs, { cwd: work, windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
+        } catch (error) {
+          onChildExited?.(null);
+          reject(error);
+          return;
+        }
+        const childPid = Number.isSafeInteger(child.pid) && child.pid > 0 ? child.pid : null;
+        if (childPid !== null) onChildStarted?.(childPid);
         let errText = '';
         let timedOut = false;
         const timer = setTimeout(() => { timedOut = true; stop(child); }, timeoutMs);
         const onAbort = () => stop(child);
         signal?.addEventListener('abort', onAbort, { once: true });
         child.stderr.on('data', (chunk) => { errText = (errText + chunk).slice(-4000); });
-        child.on('error', (error) => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); reject(error); });
+        child.on('error', (error) => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); onChildExited?.(childPid); reject(error); });
         child.on('close', (code) => {
           clearTimeout(timer);
           signal?.removeEventListener('abort', onAbort);
+          onChildExited?.(childPid);
           if (signal?.aborted) reject(signal.reason ?? new Error('Stopped.'));
           else if (timedOut) reject(new RetryableError('Codex took too long to answer.'));
-          else if (code !== 0) reject(new Error(`Codex stopped with code ${code}: ${errText.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300) || 'no details'}`));
-          else resolve(errText);
+          else if (code !== 0) {
+            const detail = cleanCodexStderr(errText) || 'no details';
+            const Failure = TRANSIENT_CODEX.test(detail) ? RetryableError : Error;
+            reject(new Failure(`Codex stopped with code ${code}: ${detail}`));
+          } else resolve(errText);
         });
         child.stdin.on('error', () => {});
         child.stdin.end([preamble ? WRITER_PREAMBLE : '', system, prompt].filter(Boolean).join('\n\n'));

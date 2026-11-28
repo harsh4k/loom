@@ -6,13 +6,17 @@ export function createDailyBriefJob({ readSnapshot, readInbox, notify, nameOf, n
   return {
     async run() {
       const since = now() - DAY_MS;
+      const sinceIso = new Date(since).toISOString();
       const { runs, events } = readSnapshot();
       const recent = (item) => Date.parse(item.updatedAt ?? item.createdAt ?? '') >= since;
-      const inbox = readInbox();
-      const sent = inbox.items.filter((item) => item.state === 'sent' && recent(item)).length;
-      const failedSends = inbox.items.filter((item) => item.state === 'failed' && recent(item)).length;
+      const inbox = readInbox(sinceIso);
+      const sent = Number.isInteger(inbox.sent) ? inbox.sent : inbox.items.filter((item) => item.state === 'sent' && recent(item)).length;
+      const failedSends = Number.isInteger(inbox.failed) ? inbox.failed : inbox.items.filter((item) => item.state === 'failed' && recent(item)).length;
       const failedRuns = [...new Set(runs.filter((run) => run.state === 'failed' && recent(run)).map((run) => nameOf(run.jobId)))];
-      const mailRuns = events.filter((event) => event.jobId === 'mail-desk' && event.state === 'succeeded' && recent(event)).length;
+      const eventMailRuns = events.filter((event) => event.jobId === 'mail-desk' && event.state === 'succeeded' && recent(event)).length;
+      const storedMailRuns = runs.filter((run) => run.jobId === 'mail-desk' && run.state === 'succeeded' && recent(run))
+        .reduce((sum, run) => sum + Math.max(1, Number(run.attempts) || 1), 0);
+      const mailRuns = Math.max(eventMailRuns, storedMailRuns);
 
       const lines = [];
       lines.push(inbox.waiting ? `${inbox.waiting} ${inbox.waiting === 1 ? 'item is' : 'items are'} waiting for you in the Inbox.` : 'Nothing is waiting in the Inbox.');

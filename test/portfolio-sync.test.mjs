@@ -142,6 +142,10 @@ test('a ticked project without a picture gets one from its live site and words i
   assert.equal(added.url, 'https://edith.example.dev');
   assert.equal(added.repo, 'https://github.com/example-dev/edith');
   assert.equal(added.summary, 'Local voice assistant');
+  const ledger = openLedger(path.join(dir, 'hub.sqlite'));
+  try {
+    assert.ok(ledger.list().some((item) => item.target === 'portfolio-image' && item.state === 'applied'));
+  } finally { ledger.close(); }
 }));
 
 test('card words that invent facts or sound like marketing are dropped', async () => {

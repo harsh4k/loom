@@ -184,3 +184,37 @@ test('someone the account has emailed before gets an automatic reply, a stranger
     },
   });
 });
+
+test('a writer failure mid-run does not re-classify or duplicate Gmail label ledger entries on retry', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'loom-mail-retry-'));
+  const dbPath = path.join(dir, 'hub.sqlite');
+  let classifyCalls = 0;
+  let failWrite = true;
+  const gmail = fakeGmail([mail('m1', 'anna@client.example')]);
+  const job = createMailDeskJob({
+    google: { connected: () => true, since: () => new Date(CONNECTED).toISOString(), secrets: () => [] },
+    gmailFor: () => gmail,
+    engine: {
+      classify: async () => { classifyCalls++; return { category: 'client', needsReply: true, urgent: false }; },
+      write: async () => { if (failWrite) throw new Error('Codex rate limit'); return ok('Hi Anna.'); },
+    },
+    openInbox: () => openInbox(dbPath),
+    openLedger: () => openLedger(dbPath),
+    reviewerFor: (inbox) => createInboxReviewer({ inbox, senders: { email: async () => ({ summary: 'Sent.' }) } }),
+    stateFile: path.join(dir, 'mail-state.json'),
+    profile: () => ({ mail: { accounts: [{ address: ME, autoSend: true, knownContacts: ['anna@client.example'], voice: '', signature: '' }], limits: { perDay: 30, perThread: 2 } } }),
+    now: () => NOW,
+  });
+  try {
+    await assert.rejects(job.run(context), /Codex rate limit/);
+    failWrite = false;
+    assert.match((await job.run(context)).summary, /1 answered automatically/);
+    assert.equal(classifyCalls, 1, 'Qwen classification is not repeated after labelling succeeded');
+    const log = openLedger(dbPath);
+    try {
+      assert.equal(log.list().filter((c) => c.target === 'gmail-labels').length, 1, 'label change recorded once');
+    } finally { log.close(); }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
