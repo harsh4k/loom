@@ -6,6 +6,28 @@ import { getProfile } from './profile.mjs';
 
 export const AUTOMATIONS = Object.freeze([
   {
+    id: 'mail-desk',
+    name: 'Mail desk',
+    app: 'gmail',
+    status: 'active',
+    description: 'Labels new mail in your connected Gmail accounts and answers what needs an answer. A reply goes out on its own only to a known, verified sender; everything else waits in your Inbox with the reason.',
+    schedule: { everyMinutes: 30, from: '07:00', to: '23:00', label: 'Every 30 minutes, 7 AM to 11 PM' },
+    usesModel: true,
+    modelLabel: 'Qwen on Ollama sorts; Codex writes replies',
+    needs: ['mail.accounts'],
+    // A Gmail account must also be signed in (src/bootstrap.mjs checks it before scheduling).
+    needsConnection: 'google',
+    timeLimitMs: 25 * 60 * 1000,
+  },
+  {
+    id: 'daily-brief',
+    name: 'Daily brief',
+    app: 'gmail',
+    status: 'active',
+    description: 'Each morning: what the mail desk answered yesterday, what is waiting for you in the Inbox, and any automation that failed.',
+    schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: '08:00', label: 'Every day at 8:00 AM' },
+  },
+  {
     id: 'notion-projects',
     name: 'Notion projects',
     app: 'notion',

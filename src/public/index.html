@@ -12,11 +12,13 @@
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
     <script src="/inbox.js" defer></script>
+    <script src="/google.js" defer></script>
   </head>
   <body data-view="overview">
     <!-- Brand paths from Simple Icons; kept local so the dashboard makes no third-party requests. -->
     <svg class="brand-symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
       <symbol id="brand-linkedin" viewBox="0 0 24 24"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"></path></symbol>
+      <symbol id="brand-gmail" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2.6V17h16V7.6l-8 5.2-8-5.2zM6.2 7 12 10.8 17.8 7H6.2z"></path></symbol>
       <symbol id="brand-notion" viewBox="0 0 24 24"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"></path></symbol>
       <symbol id="brand-github" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.230.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.230 3.285-1.230.645 1.653.24 2.873.12 3.176.765.84 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.42.36.81 1.096.81 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path></symbol>
       <symbol id="brand-portfolio" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.93 6h-2.95a15.7 15.7 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8ZM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.960ZM4.26 14a8.2 8.2 0 0 1 0-4h3.38a16.5 16.5 0 0 0 0 4H4.26Zm.81 2h2.95c.32 1.25.78 2.45 1.38 3.56A8 8 0 0 1 5.07 16Zm2.95-8H5.07a8 8 0 0 1 4.33-3.56A15.7 15.7 0 0 0 8.02 8ZM12 19.96A14.1 14.1 0 0 1 10.09 16h3.82A14.1 14.1 0 0 1 12 19.96ZM14.34 14H9.66a14.7 14.7 0 0 1 0-4h4.68a14.7 14.7 0 0 1 0 4Zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56ZM16.36 14a16.5 16.5 0 0 0 0-4h3.38a8.2 8.2 0 0 1 0 4h-3.38Z"></path></symbol>
@@ -121,7 +123,7 @@
           <section class="page" data-page="inbox" aria-labelledby="inbox-title" hidden>
             <header class="page-head">
               <h1 id="inbox-title" tabindex="-1">Inbox</h1>
-              <p class="page-sub">Emails, posts and replies your automations wrote. Nothing leaves this PC until you approve it here.</p>
+              <p class="page-sub">Emails, posts and replies your automations wrote. The ones waiting here have not been sent; each says why it waited.</p>
             </header>
             <section class="group" aria-labelledby="inbox-waiting-title">
               <h2 class="group-title" id="inbox-waiting-title">Waiting for you <span class="count" id="inbox-waiting-count">0</span></h2>
@@ -138,6 +140,23 @@
               <h1 id="accounts-title" tabindex="-1">Accounts</h1>
               <p class="page-sub">The apps your automations work in. Keys stay on this PC and are readable only by your Windows user.</p>
             </header>
+            <section class="group" aria-labelledby="account-gmail-title">
+              <h2 class="group-title" id="account-gmail-title">Gmail</h2>
+              <div class="group-body account-body" id="gmail-account">
+                <p class="account-line" id="gmail-status">Checking…</p>
+                <form class="account-form" id="gmail-app-form" hidden>
+                  <p class="account-note">Used by Mail desk. In Google Cloud Console: make a project, enable the Gmail API, set up the OAuth consent screen (External, add yourself as a test user), then under Credentials create an OAuth client of type <strong>Desktop app</strong>. Paste its Client ID and Client secret here.</p>
+                  <label class="field"><span>Client ID</span><input name="clientId" autocomplete="off" spellcheck="false" required></label>
+                  <label class="field"><span>Client secret</span><input name="clientSecret" type="password" autocomplete="off" spellcheck="false" required></label>
+                  <div class="account-actions"><button class="button button-primary" type="submit">Save client</button></div>
+                </form>
+                <ul class="gmail-accounts" id="gmail-accounts"></ul>
+                <div class="account-actions" id="gmail-connect" hidden>
+                  <a class="button button-primary" href="/google/connect">Connect a Gmail account</a>
+                  <button class="button button-secondary" type="button" data-action="gmail-edit-app">Change OAuth client</button>
+                </div>
+              </div>
+            </section>
             <section class="group" aria-labelledby="account-notion-title">
               <h2 class="group-title" id="account-notion-title">Notion</h2>
               <div class="group-body account-body" data-provider="notion">

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AUTOMATIONS, missingSetup } from './automations.mjs';
 import { localDate } from './dates.mjs';
+import { handleGoogle } from './google-routes.mjs';
 import { handleInbox } from './inbox-routes.mjs';
 import { getProfile } from './profile.mjs';
 
@@ -17,6 +18,7 @@ const PUBLIC_FILES = new Map([
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/inbox.js', ['inbox.js', 'text/javascript; charset=utf-8']],
+  ['/google.js', ['google.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json; charset=utf-8']],
   ['/icon-192.png', ['icon-192.png', 'image/png']],
@@ -247,6 +249,7 @@ async function handle(req, res, { store, queue, port, hub }) {
   const pathname = url.pathname;
   checkHost(req, port, pathname);
   if (hub && await handleHub(req, res, pathname, { hub, port })) return;
+  if (hub?.google && await handleGoogle(req, res, url, { google: hub.google, port, http: { HttpError, send, sendJson, checkOrigin, jsonBody } })) return;
   if (hub?.inbox && await handleInbox(req, res, pathname, {
     inbox: hub.inbox, reviewer: hub.inboxReviewer, port, http: { HttpError, sendJson, checkOrigin, jsonBody, emptyBody },
   })) return;

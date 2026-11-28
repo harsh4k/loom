@@ -3,10 +3,19 @@
 // The hub starts at login and runs all day, so this replaces one Windows task per automation.
 
 import { missingSetup } from './automations.mjs';
-import { shiftedDay, zonedTime } from './dates.mjs';
+import { localDate, shiftedDay, zonedTime } from './dates.mjs';
 import { getProfile } from './profile.mjs';
 
 const MINUTE = 60 * 1000;
+
+// For a schedule that repeats through the day ({ everyMinutes, from, to }): today's date when
+// `now` is inside the window, else null. One run per day carries all of that day's repeats.
+export function intervalWindow(schedule, now, timeZone = getProfile().timeZone) {
+  if (!schedule || !Number.isInteger(schedule.everyMinutes) || schedule.everyMinutes < 5) return null;
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+  if ((schedule.from && clock < schedule.from) || (schedule.to && clock >= schedule.to)) return null;
+  return { date: localDate(now, timeZone) };
+}
 
 // The most recent scheduled moment at or before `now`, looking back up to 8 days.
 export function latestSlot(schedule, now, timeZone = getProfile().timeZone) {
@@ -34,8 +43,11 @@ export function createScheduler({
   retryDelayMs = 15 * MINUTE,
   maxAttempts = 3,
   log = () => {},
+  // Whether an automation can run beyond its profile settings (for example, an account is connected).
+  isReady = () => true,
 }) {
   const retries = new Map(); // runId -> { dueAt, jobId }
+  const notified = new Map(); // jobId -> date of its last failure notice, for repeating jobs
   let timer = null;
   let backingUp = false;
   const nameOf = (jobId) => automations.find((item) => item.id === jobId)?.name ?? jobId;
@@ -45,7 +57,8 @@ export function createScheduler({
     const current = now();
     if (!queue.snapshot().paused) {
       for (const automation of scheduled()) {
-        if (!settings.isEnabled(automation.id) || missingSetup(automation).length) continue;
+        if (!settings.isEnabled(automation.id) || missingSetup(automation).length || !isReady(automation)) continue;
+        if (automation.schedule.everyMinutes) { repeat(automation, current); continue; }
         const slot = latestSlot(automation.schedule, current);
         if (!slot || current - slot.at > catchUpMs) continue;
         if (store.findRun(automation.id, slot.date)) continue;
@@ -69,12 +82,35 @@ export function createScheduler({
     }
   }
 
+  // A repeating job: the day's first run, then the same run again once it has rested long enough.
+  function repeat(automation, current) {
+    const window = intervalWindow(automation.schedule, current);
+    if (!window) return;
+    const run = store.findRun(automation.id, window.date);
+    try {
+      if (!run) { queue.enqueue(automation.id, window.date); return; }
+      const finished = ['succeeded', 'failed', 'cancelled', 'interrupted'].includes(run.state);
+      if (finished && !retries.has(run.runId) && current - Date.parse(run.updatedAt) >= automation.schedule.everyMinutes * MINUTE) {
+        queue.retry(run.runId, { anyFinished: true });
+      }
+    } catch (error) {
+      if (error?.code !== 'ERR_DUPLICATE_RUN') log(`Could not schedule ${automation.id}: ${error?.message}`);
+    }
+  }
+
   // Wired to the queue's onSettled.
   function onSettled({ run, state, retryable }) {
     if (state !== 'failed') return;
-    if (retryable && (run.attempts ?? 1) < maxAttempts) {
+    const repeating = automations.find((item) => item.id === run.jobId)?.schedule?.everyMinutes;
+    // A repeating job's next turn is its retry.
+    if (retryable && !repeating && (run.attempts ?? 1) < maxAttempts) {
       retries.set(run.runId, { dueAt: new Date(now().valueOf() + retryDelayMs), jobId: run.jobId });
       return;
+    }
+    // A job that repeats all day sends one failure notice a day, not one every half hour.
+    if (repeating) {
+      if (notified.get(run.jobId) === run.date) return;
+      notified.set(run.jobId, run.date);
     }
     const saved = store.getSnapshot().runs.find((item) => item.runId === run.runId);
     notify(`${nameOf(run.jobId)} failed`, saved?.summary ?? 'The run failed. Open the hub for details.');

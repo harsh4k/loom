@@ -23,6 +23,8 @@ A Windows automation hub (Notion, GitHub, portfolio sync; mail, cold mail, proje
 - `src/jobs/portfolio-sync.mjs` commits only `portfolio.file` in `portfolio.repo`; it adds and removes entries by the Notion "On portfolio" checkbox and "Portfolio ID" and never edits an existing entry.
 - `src/inbox.mjs` is the approval inbox for everything that leaves the PC: a job calls `inbox.add({ jobId, runId, kind, key, title, meta, body })` (once per job and key), the person approves, edits or discards it on the Inbox page, and `createHubJobs().senders[kind]` sends it. Approving claims the item (`sending`) before the sender runs, so it goes out at most once; an item left `sending` by a stopped hub becomes `failed` and is never resent automatically. Routes live in `src/inbox-routes.mjs`, the page in `src/public/inbox.js`.
 - `src/engine.mjs`: jobs call `engine.classify` (local Qwen) for sorting and `engine.write` (the Codex CLI, `codex exec` read-only in an empty temp folder, prompt on stdin, answer shaped by a strict JSON schema) for anything a person reads. Never call a model directly from a job. Read-only blocks writes, not reads: never put a key in a prompt, and wrap outside text (an email being answered) as quoted data, since it can carry instructions aimed at the model. Anything a write produces goes through the inbox before it leaves the PC.
+- Mail: `src/google/account.mjs` (OAuth Desktop client, PKCE, one refresh token per address in `data/google.json`), `src/mail/gmail.mjs` (the only Gmail code), `src/mail/guards.mjs` (skip, auto-send and outbound rules), `src/jobs/mail-desk.mjs` (labels, then replies), `src/jobs/daily-brief.mjs`, wired in `src/mail/hub.mjs`. The mail desk only touches mail that arrived after the account was connected, and records labels and sends in the ledger.
+- A schedule `{ everyMinutes, from, to }` repeats through the day as one run per day re-run by the scheduler; it gets no 15-minute retries and at most one failure notice a day. `needsConnection: 'google'` keeps an automation off the schedule until an account is signed in.
 - `src/cli.mjs run <job-id>` is the Task Scheduler entry point and records into the same store as the dashboard.
 - `test/store.test.mjs` covers persistence, validation, lease ownership, and recovery.
 - The store accepts run artifacts only under `drafts` inside `linkedin.folder` (default `data/linkedin`). The key keeps its old name so past runs stay valid.
@@ -30,7 +32,9 @@ A Windows automation hub (Notion, GitHub, portfolio sync; mail, cold mail, proje
 
 ## Boundaries
 
-- Posting anywhere uses only the official API, never a browser bot, and only after the person approves it in Loom. An item is sent at most once.
+- Posting or sending anywhere uses only the official API, never a browser bot, and goes through the inbox, so an item is sent at most once.
+- Nothing leaves without the person's click, with one exception the owner chose: the mail desk sends a reply on its own when every rule in `src/mail/guards.mjs` holds (automatic sending on for that account, a DMARC-verified sender who is a known contact or already in the thread, `Reply-To` equal to `From`, daily and per-thread caps, the writer did not ask for a human, and the outbound scan found no key, path, new link or new address). Those rules are code; a model's answer may only make a reply more careful, never less. Everything else waits in the inbox with its reason.
+- The Codex writer runs with `LOCKDOWN` (`src/engine.mjs`). After a Codex update, run `node src/cli.mjs check-writer`; if it fails, turn automatic sending off before anything else.
 - Bind the hub only to `127.0.0.1`; do not capture app screens.
 - Outside writes: never delete (archive instead), record each write in the ledger first, never overwrite a field whose current value differs from `ledger.lastWritten` (the user edited it) or is `UNDONE`, and stop a run before writing when it would exceed its change cap.
 - Never put a key in the database, logs, events, API responses or backups.
@@ -44,4 +48,4 @@ A Windows automation hub (Notion, GitHub, portfolio sync; mail, cold mail, proje
 
 ## Status
 
-Store, queue, server, CLI, the Apple-style dashboard, the approval inbox and the writer engine are built and tested. LinkedIn posting was retired on 2026-11-28 (Phase 0 of `docs/automation-hub-plan.md`). No job uses the inbox or the engine yet; the mail jobs are next. UI work follows `DESIGN.md`. The "Automation Hub" logon task is not registered on this PC.
+Store, queue, server, CLI, the Apple-style dashboard, the approval inbox and the writer engine are built and tested. LinkedIn posting was retired on 2026-11-28 (Phase 0 of `docs/automation-hub-plan.md`). The mail desk and daily brief are built and tested against fakes; live Gmail is untested until the owner connects an account. UI work follows `DESIGN.md`. The "Automation Hub" logon task is not registered on this PC.

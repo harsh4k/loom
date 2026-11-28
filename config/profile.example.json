@@ -1,7 +1,9 @@
 {
   "name": "Your Name",
   "timeZone": "Asia/Kolkata",
-  "github": { "user": "your-github-username" },
+  "github": {
+    "user": "your-github-username"
+  },
   "notion": {
     "projectsDatabaseId": "the id of your Notion Projects database",
     "reportPageId": "the id of the Notion page the weekly report goes under"
@@ -11,5 +13,24 @@
     "file": "src/content/projects.json",
     "imagesDir": "public/images"
   },
-  "design": { "tasteDir": "" }
+  "design": {
+    "tasteDir": ""
+  },
+  "mail": {
+    "accounts": [
+      {
+        "address": "studio@example.com",
+        "autoSend": false,
+        "knownContacts": [
+          "client@example.com"
+        ],
+        "voice": "Warm, short, first names.",
+        "signature": "— Your Name, Your Studio"
+      }
+    ],
+    "limits": {
+      "perDay": 30,
+      "perThread": 2
+    }
+  }
 }

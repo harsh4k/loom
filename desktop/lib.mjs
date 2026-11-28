@@ -14,15 +14,15 @@ export function isHubUrl(url) {
   return parse(url)?.origin === HUB_ORIGIN;
 }
 
-// Links that leave the hub (GitHub, Notion, LinkedIn sign-in) open in the default browser.
+// Links that leave the hub (GitHub, Notion, Google sign-in) open in the default browser.
 export function isSafeExternal(url) {
   const parsed = parse(url);
   return Boolean(parsed) && (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !isHubUrl(url);
 }
 
 // Hub pages that hand off to an outside sign-in. They open in the default browser, where the
-// person is already signed in to LinkedIn, so the sign-in never runs inside the Loom window.
-const BROWSER_PATHS = new Set(['/linkedin/connect']);
+// person is already signed in to Google, which refuses sign-in inside an embedded app window.
+const BROWSER_PATHS = new Set(['/google/connect']);
 export function opensInBrowser(url) {
   const parsed = parse(url);
   if (!parsed) return false;

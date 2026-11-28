@@ -346,6 +346,12 @@ a.button { text-decoration: none; }
 .inbox-textarea:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px; background: var(--paper); }
 .nav-count { margin-left: auto; background: var(--pink); color: var(--ink); }
 
+/* ---------- Gmail accounts on the Accounts page ---------- */
+.gmail-accounts { display: grid; gap: 8px; margin: 12px 0; }
+.gmail-accounts:empty { display: none; }
+.gmail-account { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-radius: var(--radius-s); background: var(--sand); }
+.gmail-address { font-weight: 600; overflow-wrap: anywhere; }
+
 .state-dot { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--paper); }
 .state-dot::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: var(--ink-3); }
 .state-dot[data-state="running"], .state-dot[data-state="queued"], .state-dot[data-state="pending"] { background: var(--blue); }

@@ -12,6 +12,8 @@ import { AUTOMATIONS } from './automations.mjs';
 import { backupIfDue, lastBackupAt } from './backup.mjs';
 import { createConnections } from './connections.mjs';
 import { createInboxReviewer, openInbox } from './inbox.mjs';
+import { createMailParts, GOOGLE_FILE, MAIL_STATE_FILE } from './mail/hub.mjs';
+import { getProfile } from './profile.mjs';
 import { openLedger } from './ledger.mjs';
 import { createNotifier } from './notify.mjs';
 import { createOllamaKeeper } from './ollama.mjs';
@@ -33,7 +35,7 @@ const LINKEDIN_LEDGER_FILE = 'linkedin-posted.json';
 export const CONNECTIONS_FILE = 'connections.json';
 export const SETTINGS_FILE = 'hub-settings.json';
 export const PROJECT_DETAILS_FILE = 'project-details.json';
-const PRIVATE_FILES = [...SQLITE_FILES, LINKEDIN_ACCOUNT_FILE, LINKEDIN_LEDGER_FILE, CONNECTIONS_FILE, SETTINGS_FILE];
+const PRIVATE_FILES = [...SQLITE_FILES, LINKEDIN_ACCOUNT_FILE, LINKEDIN_LEDGER_FILE, CONNECTIONS_FILE, SETTINGS_FILE, GOOGLE_FILE, MAIL_STATE_FILE];
 
 // Every active automation's job, ready for the queue. The CLI and the hub both use this, so a
 // scheduled run and a dashboard run behave the same way.
@@ -58,16 +60,18 @@ export function createHubJobs({
     readRuns: () => { const store = openStore(path.join(dataDir, DATABASE)); try { return store.getSnapshot().runs; } finally { store.close(); } },
   });
   const designInspo = createDesignInspoJob({ askJson: createModel(), dataDir, fetch: fetchImpl });
+  const mail = createMailParts({ dataDir, database: DATABASE, fetch: fetchImpl, nameOf: (id) => AUTOMATIONS.find((item) => item.id === id)?.name ?? id });
   const jobs = buildJobs({
     'notion-projects': notionProjects, 'project-details': projectDetails,
     'portfolio-sync': portfolioSync, 'weekly-report': weeklyReport, 'design-inspo': designInspo,
+    ...mail.jobs,
     // Tests swap a job's handler here to drive the hub without touching Notion or GitHub.
     ...handlers,
   }, { automations: AUTOMATIONS, ollama });
   return {
-    jobs, ollama, notionProjects,
-    // How each inbox item kind is sent once approved. Mail and posting jobs add theirs here.
-    senders: {},
+    jobs, ollama, notionProjects, google: mail.google, isReady: mail.isReady,
+    // How each inbox item kind is sent once approved. Posting jobs add theirs here.
+    senders: { ...mail.senders },
     undo: { 'notion-page': notionProjects.undo, 'notion-section': projectDetails.undo, 'portfolio-file': portfolioSync.undo },
   };
 }
@@ -135,7 +139,7 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
   inbox.recoverInterrupted();
   const settings = openSettings(path.join(DATA_DIR, SETTINGS_FILE));
   const connections = createConnections({ file: path.join(DATA_DIR, CONNECTIONS_FILE) });
-  const { jobs, ollama, undo, senders } = createHubJobs({ handlers, ollama: keeper, connections });
+  const { jobs, ollama, undo, senders, google, isReady } = createHubJobs({ handlers, ollama: keeper, connections });
   const inboxReviewer = createInboxReviewer({ inbox, senders });
   const backupDir = path.join(DATA_DIR, 'backup');
   let queue;
@@ -153,6 +157,7 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
         if (made) store.pruneEvents(new Date(Date.now() - 90 * 24 * 60 * 60 * 1000));
       },
       log: (message) => console.log(message),
+      isReady: (automation) => isReady(automation, getProfile()),
     });
     const health = async () => {
       const disk = await statfs(DATA_DIR).catch(() => null);
@@ -164,7 +169,7 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
     };
     app = await createServer({
       store, queue, host: '127.0.0.1', port,
-      hub: { jobIds: Object.keys(jobs), settings, connections, ledger, health, retries: scheduler.pendingRetries, undo, inbox, inboxReviewer },
+      hub: { jobIds: Object.keys(jobs), settings, connections, ledger, health, retries: scheduler.pendingRetries, undo, inbox, inboxReviewer, google },
     });
     queue.resume();
     if (schedule) scheduler.start();

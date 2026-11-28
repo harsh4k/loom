@@ -61,10 +61,10 @@ test('Loom warms the same model the hub uses', () => {
 });
 
 test('LinkedIn sign-in leaves the Loom window for the browser', () => {
-  assert.equal(opensInBrowser('http://127.0.0.1:4173/linkedin/connect'), true);
-  assert.equal(opensInBrowser('https://www.linkedin.com/oauth/v2/authorization?x=1'), true);
+  assert.equal(opensInBrowser('http://127.0.0.1:4173/google/connect'), true);
+  assert.equal(opensInBrowser('https://accounts.google.com/o/oauth2/v2/auth?x=1'), true);
   assert.equal(opensInBrowser('http://127.0.0.1:4173/'), false);
-  assert.equal(opensInBrowser('http://127.0.0.1:4173/linkedin/callback?code=1'), false);
+  assert.equal(opensInBrowser('http://127.0.0.1:4173/google/callback?code=1'), false);
   assert.equal(opensInBrowser('file:///C:/evil'), false);
   assert.equal(opensInBrowser('not a url'), false);
 });

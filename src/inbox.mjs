@@ -141,7 +141,7 @@ export function createInboxReviewer({ inbox, senders = {} }) {
       if (typeof send !== 'function') throw new InboxError(`Loom can't send ${item.kind} items yet. Nothing was sent.`, 'NO_SENDER');
       if (!inbox.claim(id)) throw new InboxError('This item is already being sent.', 'BUSY');
       try {
-        const outcome = await send({ meta: item.meta, body: item.body, title: item.title });
+        const outcome = await send({ meta: item.meta, body: item.body, title: item.title, id: item.id, jobId: item.jobId, runId: item.runId });
         const note = String(outcome?.summary ?? 'Sent.').slice(0, 500);
         inbox.markSent(id, note);
         return { item: inbox.get(id), summary: note };

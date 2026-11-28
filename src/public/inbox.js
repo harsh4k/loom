@@ -2,13 +2,14 @@
 // dashboard's helpers from app.js ($, api, node, clear, jsonResponse, announce, displayTime,
 // nameOf), which load first. app.js calls loadInbox() on every refresh.
 const INBOX_STATE_TEXT = {
-  awaiting: 'Waiting for you. Nothing has been sent.',
+  awaiting: 'Waiting for you. This one has not been sent.',
   sending: 'Sending…',
   sent: 'Sent',
   discarded: 'Discarded. Nothing was sent.',
   failed: 'Not sent',
 };
-const META_LABELS = { to: 'To', subject: 'Subject', account: 'Account', platform: 'Platform', when: 'When' };
+const META_LABELS = { to: 'To', subject: 'Subject', account: 'From', why: 'Waiting because', platform: 'Platform', when: 'When' };
+const META_HIDDEN = new Set(['messageId']);
 let inboxItems = [];
 let inboxLoaded = false;
 let inboxFailed = false;
@@ -39,6 +40,7 @@ function setInboxCount(waiting) {
 function metaList(item) {
   const list = node('dl', 'inbox-meta');
   for (const [key, value] of Object.entries(item.meta ?? {})) {
+    if (META_HIDDEN.has(key)) continue;
     const row = node('div', 'inbox-meta-row');
     row.append(node('dt', '', META_LABELS[key] ?? key), node('dd', '', String(value)));
     list.append(row);

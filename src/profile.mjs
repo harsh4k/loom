@@ -15,6 +15,27 @@ function validTimeZone(value) {
   try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return value; } catch { return null; }
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const addresses = (value) => (Array.isArray(value) ? value : []).map((item) => text(item).toLowerCase()).filter((item) => EMAIL.test(item));
+const whole = (value, fallback, max) => (Number.isInteger(value) && value >= 0 ? Math.min(value, max) : fallback);
+
+// The Gmail accounts the mail jobs work on. Automatic sending is off unless set to exactly true,
+// and even then only reaches known, verified senders (src/mail/guards.mjs).
+function normalizeMail(raw) {
+  const mail = raw && typeof raw === 'object' ? raw : {};
+  const accounts = (Array.isArray(mail.accounts) ? mail.accounts : [])
+    .filter((entry) => entry && EMAIL.test(text(entry.address)))
+    .map((entry) => ({
+      address: text(entry.address).toLowerCase(),
+      autoSend: entry.autoSend === true,
+      knownContacts: addresses(entry.knownContacts),
+      voice: text(entry.voice).slice(0, 1000),
+      signature: text(entry.signature).slice(0, 500),
+    }));
+  const limits = mail.limits && typeof mail.limits === 'object' ? mail.limits : {};
+  return { accounts, limits: { perDay: whole(limits.perDay, 30, 200), perThread: whole(limits.perThread, 2, 10) } };
+}
+
 // Fills in defaults, so callers never have to check for missing sections.
 export function normalizeProfile(raw = {}) {
   const source = raw && typeof raw === 'object' ? raw : {};
@@ -36,6 +57,7 @@ export function normalizeProfile(raw = {}) {
     design: { tasteDir: text(design.tasteDir) },
     // Where the Codex CLI lives when it isn't on PATH or in the Codex app; empty means look for it.
     engine: { codexPath: text(source.engine?.codexPath) },
+    mail: normalizeMail(source.mail),
   };
 }
 

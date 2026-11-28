@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHubJobs, DATA_DIR, DATABASE, secureDataDirectory, SETTINGS_FILE } from './bootstrap.mjs';
 import { localDate } from './dates.mjs';
+import { createEngine } from './engine.mjs';
 import { createQueue } from './queue.mjs';
 import { openSettings } from './settings.mjs';
 import { openStore } from './store.mjs';
@@ -65,11 +66,21 @@ async function previewNotionProjects() {
   return 0;
 }
 
+// Checks that the Codex writer still can't read files on this PC (see src/engine.mjs).
+async function checkWriter() {
+  const result = await createEngine().checkLockdown();
+  console.log(result.locked
+    ? `Writer is locked down: it could not read the test file. (${result.detail})`
+    : 'WRITER IS NOT LOCKED DOWN: it read a file on this PC. Keep automatic mail sending off and update LOCKDOWN in src/engine.mjs.');
+  return result.locked ? 0 : 1;
+}
+
 async function main(argv) {
   const [command, jobId] = argv;
   if (command === 'preview' && jobId === 'notion-projects') return previewNotionProjects();
+  if (command === 'check-writer') return checkWriter();
   if (command !== 'run' || !jobId) {
-    console.log('Usage: node src/cli.mjs run <job-id>\n       node src/cli.mjs preview notion-projects');
+    console.log('Usage: node src/cli.mjs run <job-id>\n       node src/cli.mjs preview notion-projects\n       node src/cli.mjs check-writer');
     return 2;
   }
   await secureDataDirectory(DATA_DIR);

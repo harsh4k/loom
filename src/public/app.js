@@ -97,7 +97,7 @@ function appIcon(app, large = false) {
 }
 
 // Each automation keeps one pastel, so its card and its detail page match.
-const TONES = { 'notion-projects': 'yellow', 'project-details': 'pink', 'portfolio-sync': 'green', 'weekly-report': 'lilac' };
+const TONES = { 'mail-desk': 'blue', 'daily-brief': 'lilac', 'notion-projects': 'yellow', 'project-details': 'pink', 'portfolio-sync': 'green', 'weekly-report': 'lilac' };
 const TONE_CYCLE = ['yellow', 'pink', 'green', 'blue', 'lilac'];
 function toneOf(automation, index = 0) { return TONES[automation.id] ?? TONE_CYCLE[index % TONE_CYCLE.length]; }
 const hourFormat = formatter({ hour: 'numeric', hourCycle: 'h23' });
@@ -303,7 +303,7 @@ function renderDetail() {
   fact(facts, 'Next run', isActive && next && automation.enabled !== false && !(automation.setupNeeded ?? []).length ? displayTime(next) : '—');
   if ((automation.setupNeeded ?? []).length) fact(facts, 'Needs setup', `Add ${automation.setupNeeded.join(', ')} to config/profile.json, then restart the hub.`);
   fact(facts, 'Last run', last ? `${displayTime(last.updatedAt || last.createdAt)} · ${STATE_LABELS[last.state] ?? last.state}` : '—');
-  fact(facts, automation.usesModel ? 'Model' : 'Runs on', automation.usesModel ? 'Qwen 3.5 9B on Ollama' : isActive ? 'This PC, no model needed' : '—');
+  fact(facts, automation.usesModel ? 'Model' : 'Runs on', automation.usesModel ? (automation.modelLabel ?? 'Qwen 3.5 9B on Ollama') : isActive ? 'This PC, no model needed' : '—');
 
   $('#detail-active').hidden = !isActive;
   $('#detail-planned').hidden = isActive;
@@ -505,6 +505,7 @@ async function refresh() {
     if (currentView === 'changes') await loadChanges();
     // inbox.js loads after this file; its count shows in the sidebar on every page.
     if (typeof loadInbox === 'function') await loadInbox();
+    if (currentView === 'accounts' && typeof loadGmail === 'function') await loadGmail();
     clearError($('#connection-alert'));
     render();
   } catch {

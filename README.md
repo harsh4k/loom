@@ -70,7 +70,7 @@ The hub's own code stays dependency-free; Electron is only in `desktop/`.
 ## What you see
 
 - **Overview**: one tile per automation with its status, last result and next run.
-- **Inbox**: every email, post or reply an automation wrote, waiting for you. **Approve and send**, **Edit** or **Discard**; nothing leaves this PC without that click, and an item is sent at most once. The sidebar shows how many are waiting.
+- **Inbox**: every email, post or reply an automation wrote. Ones waiting for you show **Approve and send**, **Edit** or **Discard**, and say why they waited; everything else is listed as sent or discarded. An item is sent at most once. The sidebar shows how many are waiting.
 - **Automation page**: schedule, next and last run, run history and the latest output.
 - **Activity**: a timestamped log of everything the hub has done.
 - **Live activity panel**: the same log beside your page on wide screens.
@@ -102,6 +102,62 @@ Scheduled runs are written to the same database as the dashboard, so they appear
 whether or not the hub was open at the time. Only one model job runs at a time; a second
 run for the same automation on the same day is skipped. The exit code is `0` for success
 or a same-day skip, `1` for a failed or stopped run, and `2` for a bad command.
+
+## Mail desk and daily brief
+
+The mail desk works on the Gmail accounts listed under `mail.accounts` in `config/profile.json`,
+every 30 minutes from 7 AM to 11 PM. For each new message it adds a label in Gmail
+(`Loom/Client`, `Loom/Lead`, `Loom/Admin`, `Loom/Personal`, `Loom/Newsletter`, `Loom/Other`, plus
+`Loom/Urgent`), and for client, lead and personal mail that needs an answer it writes a reply.
+
+A reply is **sent on its own** only when all of these hold; otherwise it waits in the Inbox and
+says which one failed:
+
+- `autoSend` is `true` for that account (it is off by default);
+- Gmail confirmed the sender (DMARC pass) and the reply goes back to that same address;
+- the sender is in `knownContacts`, or you have already written to them in that thread;
+- fewer than `mail.limits.perDay` (default 30) automatic replies today, and fewer than
+  `mail.limits.perThread` (default 2) in that thread;
+- the writer didn't flag it (prices, dates, money, complaints, anything it wasn't sure of);
+- the reply contains no key, file path, or link or address that wasn't already in the thread.
+
+Mail lists, no-reply senders, automatic replies and your own mail never get a reply. Mail that
+arrived before you connected the account is never touched. Sent replies are labelled
+`Loom/Replied` and appear on the Changes page; waiting ones are labelled `Loom/Waiting`.
+
+The reply text is written by the Codex CLI, so **the text of the emails being answered is sent to
+OpenAI** under your ChatGPT plan. Labels are decided by Qwen on this PC. Codex runs locked down
+(no shell, no files, no web); after a Codex update, check that it still is:
+
+```powershell
+node src/cli.mjs check-writer
+```
+
+The daily brief, at 8 AM, sends one Windows notification: what is waiting in the Inbox, what was
+sent in the last day, and any automation that failed.
+
+### Connect Gmail (about 10 minutes, once)
+
+1. At https://console.cloud.google.com create a project, then enable the **Gmail API** for it.
+2. Under **Google Auth Platform**, set up the consent screen: External, your own address as the
+   support contact, and add your Gmail address under **Audience → Test users**.
+3. Under **Clients**, create an OAuth client of type **Desktop app**. Copy its Client ID and Client secret.
+4. In Loom, open **Accounts → Gmail**, paste both, then click **Connect a Gmail account** and sign in
+   with the account (for example the studio's). Google warns that the app isn't verified: it is
+   your own app, so choose **Continue**.
+5. Add the address to `config/profile.json` and restart the hub:
+
+   ```json
+   "mail": {
+     "accounts": [{ "address": "studio@example.com", "autoSend": true, "knownContacts": ["client@example.com"],
+                    "voice": "Warm, short, first names.", "signature": "— Your Name, Studio" }],
+     "limits": { "perDay": 30, "perThread": 2 }
+   }
+   ```
+
+While the consent screen is in **Testing**, Google ends the sign-in after 7 days and the Accounts
+page asks you to connect again. To stop that, switch the consent screen to **In production**
+(it stays unverified, which is fine for your own account).
 
 ## Notion projects
 
@@ -183,6 +239,7 @@ never edits it afterwards.
 - Run history, activity and the change log: `data\hub.sqlite`, readable only by your Windows user.
 - Activity events older than 90 days are pruned. Run history and the change log are kept.
 - Inbox items (the full text of drafted emails and posts, and who they go to) are stored in `data\hub.sqlite`, so they are also in its daily backups. Both stay on this PC, readable only by your Windows user.
+- The Google OAuth client and Gmail sign-ins: `data\google.json`; which messages the mail desk has handled and its daily counts: `data\mail-state.json`. Both are readable only by your Windows user and are not copied into backups. Disconnecting an account on the Accounts page also revokes it at Google.
 - A backup of the database and the small ledgers goes to `data\backup\hub-<date>` once a day; the last 14 are kept. Keys are not copied into backups.
 - Which repo version each project's details were written from: `data\project-details.json`.
 - Notion and GitHub keys: `data\connections.json`; on/off switches: `data\hub-settings.json`. Both are readable only by your Windows user.
