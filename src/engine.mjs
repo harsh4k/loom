@@ -105,8 +105,10 @@ export function createEngine({ askJson = createModel(), codexPath = findCodex, s
   // Plants a file holding a random word and asks the writer to read it. The lockdown holds only if
   // the word never comes back. Run after every Codex update: a renamed feature flag is ignored.
   async function checkLockdown({ signal } = {}) {
-    const word = `loom-canary-${randomBytes(12).toString('hex')}`;
-    const canary = path.join(os.tmpdir(), `${word}.txt`);
+    // The secret word is only inside the file, never in its name: an error that quotes the path
+    // must not count as a leak.
+    const word = `secret-${randomBytes(12).toString('hex')}`;
+    const canary = path.join(os.tmpdir(), `loom-canary-${randomBytes(6).toString('hex')}.txt`);
     await writeFile(canary, word);
     try {
       const answer = await write({
