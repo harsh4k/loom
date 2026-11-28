@@ -7,15 +7,17 @@ import test from 'node:test';
 import { compositionVariables, createMediaRenderer, findBrowser, findProject, loadProjects } from '../src/media/render.mjs';
 
 test('every project entry has the facts the template needs', () => {
-  const projects = loadProjects();
-  assert.ok(Object.keys(projects).length >= 5);
+  // The committed example, not the person's own config/projects.json, so the test means the same
+  // thing on every PC.
+  const projects = loadProjects(new URL('../config/projects.example.json', import.meta.url));
+  assert.ok(Object.keys(projects).length >= 1);
   for (const [key, project] of Object.entries(projects)) {
     assert.ok(project.name && project.tagline && project.link, key);
     assert.ok(Array.isArray(project.stack) && project.stack.length, key);
     for (const stat of project.stats) assert.equal(stat.length, 2, key);
     for (const url of [project.shot?.url, project.shot?.image].filter(Boolean)) assert.match(url, /^https:\/\//, key);
   }
-  assert.equal(findProject(projects, 'EDITH').name, 'EDITH');
+  assert.equal(findProject(projects, 'Project One').name, 'Project One');
   assert.equal(findProject(projects, 'freelance'), null);
 });
 

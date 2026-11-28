@@ -6,18 +6,6 @@ import { getProfile } from './profile.mjs';
 
 export const AUTOMATIONS = Object.freeze([
   {
-    id: 'linkedin-draft',
-    name: 'LinkedIn posts',
-    app: 'linkedin',
-    status: 'active',
-    description: 'Writes a post from your Story Bank with Qwen on Ollama, saves it to your drafts folder and posts it to LinkedIn.',
-    schedule: { days: [2, 4], time: '08:00', label: 'Tue and Thu at 8:00 AM' },
-    usesModel: true,
-    needs: ['linkedin.topics'],
-    // The draft alone may take 15 minutes, then the video render and the upload follow.
-    timeLimitMs: 30 * 60 * 1000,
-  },
-  {
     id: 'notion-projects',
     name: 'Notion projects',
     app: 'notion',
@@ -61,7 +49,9 @@ export const AUTOMATIONS = Object.freeze([
     id: 'design-inspo',
     name: 'Design inspiration',
     app: 'linkedin',
-    status: 'active',
+    // Paused with LinkedIn posting, which its library fed; kept until the reels studio decides
+    // whether it reuses it (docs/automation-hub-plan.md).
+    status: 'planned',
     description: 'Studies new sites from public web-design galleries with Qwen and adds their palettes, motion ideas and poster ideas to the library Loom’s studio designs post videos from.',
     schedule: { days: [6], time: '11:00', label: 'Saturdays at 11:00 AM' },
     usesModel: true,

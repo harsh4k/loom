@@ -46,8 +46,8 @@ test('scheduler starts a due run, catches up within 12 hours, and skips off, pau
     const store = openStore(path.join(dir, 'hub.sqlite'));
     const settings = openSettings(path.join(dir, 'hub-settings.json'));
     const ran = [];
-    const queue = createQueue({ store, jobs: { 'linkedin-draft': { run: async ({ date }) => { ran.push(date); return { summary: 'ok' }; } } }, retryDelayMs: 10 });
-    const automations = [{ id: 'linkedin-draft', name: 'LinkedIn posts', status: 'active', schedule: TUE_THU_8AM }];
+    const queue = createQueue({ store, jobs: { 'notion-projects': { run: async ({ date }) => { ran.push(date); return { summary: 'ok' }; } } }, retryDelayMs: 10 });
+    const automations = [{ id: 'notion-projects', name: 'LinkedIn posts', status: 'active', schedule: TUE_THU_8AM }];
     let now = ist('2026-10-20', '07:00');
     const scheduler = createScheduler({ automations, queue, store, settings, now: () => now });
     try {
@@ -60,14 +60,14 @@ test('scheduler starts a due run, catches up within 12 hours, and skips off, pau
       assert.equal(store.getSnapshot().runs.length, 0, 'nothing is scheduled while paused');
       queue.resume();
 
-      await settings.setEnabled('linkedin-draft', false);
+      await settings.setEnabled('notion-projects', false);
       scheduler.tick();
       assert.equal(store.getSnapshot().runs.length, 0, 'a turned-off automation is not scheduled');
-      await settings.setEnabled('linkedin-draft', true);
+      await settings.setEnabled('notion-projects', true);
 
       now = ist('2026-10-20', '19:30'); // PC was off all day: still within the catch-up window.
       scheduler.tick();
-      const run = store.findRun('linkedin-draft', '2026-10-20');
+      const run = store.findRun('notion-projects', '2026-10-20');
       assert.ok(run);
       await settle(store, run.runId);
       scheduler.tick();
@@ -288,14 +288,14 @@ test('hub routes: switches, keys, change log and undo', async () => {
       fetch: async () => ({ ok: true, status: 200, json: async () => ({ login: 'example-dev' }) }),
     });
     const undone = [];
-    const queue = createQueue({ store, jobs: { 'linkedin-draft': { run: async () => ({ summary: 'ok' }) } }, retryDelayMs: 10 });
+    const queue = createQueue({ store, jobs: { 'notion-projects': { run: async () => ({ summary: 'ok' }) } }, retryDelayMs: 10 });
     const app = await createServer({
       store, queue, port: 0,
       hub: {
-        jobIds: ['linkedin-draft'], settings, connections, ledger,
+        jobIds: ['notion-projects'], settings, connections, ledger,
         health: async () => ({ ollama: false, diskFreeBytes: 1, lastBackupAt: null }),
         undo: { 'notion-page': async (change) => { undone.push(change.id); } },
-        retries: () => [{ runId: 'r9', jobId: 'linkedin-draft', dueAt: new Date('2026-10-20T03:00:00Z') }],
+        retries: () => [{ runId: 'r9', jobId: 'notion-projects', dueAt: new Date('2026-10-20T03:00:00Z') }],
       },
     });
     const base = `http://127.0.0.1:${app.address.port}`;
@@ -303,12 +303,12 @@ test('hub routes: switches, keys, change log and undo', async () => {
       method: 'POST', headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body),
     });
     try {
-      assert.equal((await post('/api/automations/linkedin-draft/enabled', { enabled: false }, { Origin: 'http://evil.example' })).status, 403);
+      assert.equal((await post('/api/automations/notion-projects/enabled', { enabled: false }, { Origin: 'http://evil.example' })).status, 403);
       assert.equal((await post('/api/automations/not-a-job/enabled', { enabled: false })).status, 404, 'unknown automations have no switch');
-      assert.equal((await post('/api/automations/linkedin-draft/enabled', { enabled: 'no' })).status, 400);
-      assert.deepEqual(await (await post('/api/automations/linkedin-draft/enabled', { enabled: false })).json(), { id: 'linkedin-draft', enabled: false });
+      assert.equal((await post('/api/automations/notion-projects/enabled', { enabled: 'no' })).status, 400);
+      assert.deepEqual(await (await post('/api/automations/notion-projects/enabled', { enabled: false })).json(), { id: 'notion-projects', enabled: false });
       const listed = (await (await fetch(`${base}/api/automations`)).json()).automations;
-      assert.equal(listed.find((item) => item.id === 'linkedin-draft').enabled, false);
+      assert.equal(listed.find((item) => item.id === 'notion-projects').enabled, false);
 
       const saved = await (await post('/api/connections/github', { token: 'github_pat_secret_value_1234567890' })).json();
       assert.equal(saved.github.connected, true);
@@ -319,7 +319,7 @@ test('hub routes: switches, keys, change log and undo', async () => {
 
       const change = ledger.begin({ runId: 'r1', jobId: 'notion-projects', target: 'notion-page', targetId: 'p1', field: 'Description', label: 'GetCited · Description', before: 'a', after: 'b' });
       ledger.applied(change.id);
-      const other = ledger.begin({ runId: 'r1', jobId: 'linkedin-draft', target: 'linkedin-post', targetId: 'x', field: 'post', label: 'Post', before: null, after: 'text' });
+      const other = ledger.begin({ runId: 'r1', jobId: 'notion-projects', target: 'linkedin-post', targetId: 'x', field: 'post', label: 'Post', before: null, after: 'text' });
       ledger.applied(other.id);
       const changes = (await (await fetch(`${base}/api/changes`)).json()).changes;
       assert.deepEqual(changes.map((item) => item.undoable), [false, true]);
@@ -330,9 +330,9 @@ test('hub routes: switches, keys, change log and undo', async () => {
       assert.equal((await post(`/api/changes/${change.id}/undo`)).status, 409, 'a change is undone only once');
 
       const snapshot = await (await fetch(`${base}/api/snapshot`)).json();
-      assert.deepEqual(snapshot.retries, [{ runId: 'r9', jobId: 'linkedin-draft', dueAt: '2026-10-20T03:00:00.000Z' }]);
+      assert.deepEqual(snapshot.retries, [{ runId: 'r9', jobId: 'notion-projects', dueAt: '2026-10-20T03:00:00.000Z' }]);
       assert.deepEqual(await (await fetch(`${base}/api/health`)).json(), { ollama: false, diskFreeBytes: 1, lastBackupAt: null });
-      assert.equal((await post('/api/jobs/notion-projects')).status, 404, 'only registered jobs can be started');
+      assert.equal((await post('/api/jobs/project-details')).status, 404, 'only registered jobs can be started');
     } finally {
       queue.destroy();
       await app.close();

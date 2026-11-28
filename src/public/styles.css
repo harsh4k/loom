@@ -326,6 +326,26 @@ a.button { text-decoration: none; }
 .draft-review-text { margin: 0 auto 0 0; font-size: 0.875rem; font-weight: 600; }
 .draft-body > .list-empty { padding: 0; background: none; }
 
+/* ---------- Inbox: one paper card per waiting item, decisions above the text ---------- */
+.inbox-list { display: grid; gap: 16px; }
+.inbox-item { display: grid; gap: 12px; }
+.inbox-item .list-summary { margin-top: -8px; }
+.inbox-item .draft-review { margin-bottom: 0; }
+.inbox-item .button-secondary { background: var(--sand); color: var(--ink); }
+.inbox-item .button-secondary:hover:not(:disabled) { background: var(--sand-2); }
+.inbox-meta { display: grid; gap: 4px; padding: 12px 16px; border-radius: var(--radius-s); background: var(--sand); font-size: 0.9375rem; }
+.inbox-meta-row { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; }
+.inbox-meta dt { font-family: var(--font-label); color: var(--ink-3); }
+.inbox-meta dd { overflow-wrap: anywhere; }
+.inbox-editor { display: grid; gap: 6px; font-family: var(--font-label); font-size: 1rem; color: var(--ink-3); }
+.inbox-textarea {
+  font: 0.9375rem/1.65 var(--font); color: var(--ink); padding: 12px 16px; min-height: 240px; resize: vertical;
+  border: 0; border-radius: var(--radius-s); background: var(--sand); transition: background-color var(--fast) ease-out;
+}
+.inbox-textarea:hover { background: var(--sand-2); }
+.inbox-textarea:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px; background: var(--paper); }
+.nav-count { margin-left: auto; background: var(--pink); color: var(--ink); }
+
 .state-dot { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--paper); }
 .state-dot::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: var(--ink-3); }
 .state-dot[data-state="running"], .state-dot[data-state="queued"], .state-dot[data-state="pending"] { background: var(--blue); }

@@ -9,7 +9,6 @@ export const EXAMPLE_FILE = path.resolve(import.meta.dirname, '../config/profile
 const DEFAULT_LINKEDIN_FOLDER = path.resolve(import.meta.dirname, '../data/linkedin');
 
 const text = (value, fallback = '') => (typeof value === 'string' ? value.trim() : fallback);
-const list = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string' && item.trim()).map((item) => item.trim()) : []);
 
 function validTimeZone(value) {
   if (!value) return null;
@@ -30,16 +29,13 @@ export function normalizeProfile(raw = {}) {
     github: { user: text(github.user) },
     notion: { projectsDatabaseId: text(notion.projectsDatabaseId), reportPageId: text(notion.reportPageId) },
     portfolio: { repo: text(portfolio.repo), file: text(portfolio.file), imagesDir: text(portfolio.imagesDir) },
-    linkedin: {
-      folder: text(linkedin.folder) || DEFAULT_LINKEDIN_FOLDER,
-      topics: list(linkedin.topics),
-      audience: text(linkedin.audience) || 'software engineering recruiters',
-      avoid: list(linkedin.avoid),
-      // Off unless set to exactly true: every post waits for approval in Loom first.
-      autoPublish: linkedin.autoPublish === true,
-    },
+    // LinkedIn posting is retired. Its folder stays the root the store accepts run artifacts
+    // under, so past runs keep their validated paths.
+    linkedin: { folder: text(linkedin.folder) || DEFAULT_LINKEDIN_FOLDER },
     // The design-taste library Loom's art director draws on; empty means the default skill folder.
     design: { tasteDir: text(design.tasteDir) },
+    // Where the Codex CLI lives when it isn't on PATH or in the Codex app; empty means look for it.
+    engine: { codexPath: text(source.engine?.codexPath) },
   };
 }
 

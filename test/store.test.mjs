@@ -32,7 +32,7 @@ function seedLeaseFromExitedOwner(dbPath, { runId = 'run-stale', childState = 'r
   const source = `
     import { openStore } from ${JSON.stringify(storeModuleUrl)};
     const store = openStore(${JSON.stringify(dbPath)});
-    store.createRun({ runId: ${JSON.stringify(runId)}, jobId: 'linkedin-draft', date: '2026-10-14' });
+    store.createRun({ runId: ${JSON.stringify(runId)}, jobId: 'notion-projects', date: '2026-10-14' });
     store.setRunState(${JSON.stringify(runId)}, 'running', 'Started');
     store.acquireLease(${JSON.stringify(runId)});
     if (${JSON.stringify(childState)} !== 'not_started') {
@@ -55,7 +55,7 @@ async function startLiveLeaseOwner(dbPath) {
   const source = `
     import { openStore } from ${JSON.stringify(storeModuleUrl)};
     const store = openStore(${JSON.stringify(dbPath)});
-    store.createRun({ runId: 'run-live', jobId: 'linkedin-draft', date: '2026-10-14' });
+    store.createRun({ runId: 'run-live', jobId: 'notion-projects', date: '2026-10-14' });
     store.setRunState('run-live', 'running', 'Started');
     store.acquireLease('run-live');
     console.log('ready');
@@ -85,7 +85,7 @@ async function startLiveChild() {
 
 test('persists supported run states and bounded summaries', async () => {
   await withStore(async ({ store, open }) => {
-    const { run, duplicate } = store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
+    const { run, duplicate } = store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
     assert.equal(duplicate, false);
     assert.equal(run.state, 'queued');
 
@@ -107,31 +107,31 @@ test('persists supported run states and bounded summaries', async () => {
 });
 test('refuses a duplicate job/date while returning the existing run', async () => {
   await withStore(async ({ store }) => {
-    store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
-    const result = store.createRun({ runId: 'run-2', jobId: 'linkedin-draft', date: '2026-10-14' });
+    store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
+    const result = store.createRun({ runId: 'run-2', jobId: 'notion-projects', date: '2026-10-14' });
     assert.equal(result.duplicate, true);
     assert.equal(result.run.runId, 'run-1');
     assert.equal(store.getSnapshot().runs.length, 1);
-    assert.throws(() => store.createRun({ runId: 'run-3', jobId: 'linkedin-draft', date: '2026-02-30' }), /date/i);
+    assert.throws(() => store.createRun({ runId: 'run-3', jobId: 'notion-projects', date: '2026-02-30' }), /date/i);
   });
 });
 test('stores events in timestamp and insertion order with validated artifact paths', async () => {
   await withStore(async ({ store }) => {
-    store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
-    store.addEvent({ runId: 'run-1', jobId: 'linkedin-draft', state: 'queued', summary: 'Queued' });
-    store.addEvent({ runId: 'run-1', jobId: 'linkedin-draft', state: 'succeeded', summary: 'Draft saved', artifactPath: draftPath });
+    store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
+    store.addEvent({ runId: 'run-1', jobId: 'notion-projects', state: 'queued', summary: 'Queued' });
+    store.addEvent({ runId: 'run-1', jobId: 'notion-projects', state: 'succeeded', summary: 'Draft saved', artifactPath: draftPath });
     const events = store.getSnapshot().events;
     assert.deepEqual(events.map((event) => event.summary), ['Queued', 'Draft saved']);
     assert.equal(events[1].artifactPath, draftPath);
-    assert.throws(() => store.addEvent({ runId: 'run-1', jobId: 'linkedin-draft', state: 'succeeded', summary: 'bad', artifactPath: `${draftRoot}\\..\\secrets.txt` }), /artifact/i);
-    assert.throws(() => store.addEvent({ runId: 'run-1', jobId: 'linkedin-draft', state: 'oops', summary: 'bad' }), /state/i);
+    assert.throws(() => store.addEvent({ runId: 'run-1', jobId: 'notion-projects', state: 'succeeded', summary: 'bad', artifactPath: `${draftRoot}\\..\\secrets.txt` }), /artifact/i);
+    assert.throws(() => store.addEvent({ runId: 'run-1', jobId: 'notion-projects', state: 'oops', summary: 'bad' }), /state/i);
   });
 });
 test('acquires the model lease atomically across independent database connections', async () => {
   await withStore(async ({ store, open }) => {
     const other = open();
-    store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
-    store.createRun({ runId: 'run-2', jobId: 'linkedin-draft', date: '2026-10-15' });
+    store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
+    store.createRun({ runId: 'run-2', jobId: 'notion-projects', date: '2026-10-15' });
     assert.deepEqual(store.acquireLease('run-1'), { acquired: true, ownerRunId: 'run-1' });
     assert.deepEqual(other.acquireLease('run-2'), { acquired: false, ownerRunId: 'run-1' });
     assert.equal(other.releaseLease('run-2'), false);
@@ -145,8 +145,8 @@ test('prunes old events without deleting runs or draft artifacts', async () => {
   await withStore(async ({ dir, store }) => {
     const existingDraft = path.join(dir, 'draft.md');
     await writeFile(existingDraft, 'review me', 'utf8');
-    store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
-    store.addEvent({ runId: 'run-1', jobId: 'linkedin-draft', state: 'succeeded', summary: 'Draft saved', artifactPath: draftPath });
+    store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
+    store.addEvent({ runId: 'run-1', jobId: 'notion-projects', state: 'succeeded', summary: 'Draft saved', artifactPath: draftPath });
     const removed = store.pruneEvents(new Date(Date.now() + 1000).toISOString());
     assert.equal(removed, 1);
     assert.equal(store.getSnapshot().events.length, 0);
@@ -156,7 +156,7 @@ test('prunes old events without deleting runs or draft artifacts', async () => {
 });
 test('reconciles an unleased running run to interrupted when reopened', async () => {
   await withStore(async ({ store, open }) => {
-    store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
+    store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
     store.setRunState('run-1', 'running', 'Started');
     store.close();
 
@@ -187,7 +187,7 @@ test('does not interrupt a lease owned by another live process when opened', asy
 
 test('records child startup, PID, and confirmed child-tree exit only for the lease owner', async () => {
   await withStore(async ({ dbPath, store }) => {
-    store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
+    store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
     store.acquireLease('run-1');
     const otherProcess = spawnSync(process.execPath, ['--input-type=module', '-e', `
       import { openStore } from ${JSON.stringify(storeModuleUrl)};
@@ -217,7 +217,7 @@ test('records child startup, PID, and confirmed child-tree exit only for the lea
 
 test('keeps uncertain child launch leases held during recovery', async () => {
   await withStore(async ({ store }) => {
-    store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
+    store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
     store.setRunState('run-1', 'running', 'Started');
     store.acquireLease('run-1');
     store.markChildStarting('run-1');
@@ -290,9 +290,9 @@ test('recovers only the matching exited owner and child, atomically recording in
 
 test('rejects unsafe persisted artifact paths and unknown run references', async () => {
   await withStore(async ({ store }) => {
-    store.createRun({ runId: 'run-1', jobId: 'linkedin-draft', date: '2026-10-14' });
+    store.createRun({ runId: 'run-1', jobId: 'notion-projects', date: '2026-10-14' });
     for (const artifactPath of ['relative.md', 'C:\\Loom\\secrets.txt', `${draftRoot}\\..\\private.md`]) {
-      assert.throws(() => store.addEvent({ runId: 'run-1', jobId: 'linkedin-draft', state: 'succeeded', summary: 'bad', artifactPath }), /artifact/i);
+      assert.throws(() => store.addEvent({ runId: 'run-1', jobId: 'notion-projects', state: 'succeeded', summary: 'bad', artifactPath }), /artifact/i);
     }
     assert.throws(() => store.acquireLease('missing'), /run/i);
   });

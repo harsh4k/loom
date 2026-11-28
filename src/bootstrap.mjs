@@ -1,24 +1,19 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { chmod, lstat, mkdir, statfs } from 'node:fs/promises';
 import path from 'node:path';
-import { createLinkedInDraftJob } from './jobs/linkedin-draft.mjs';
-import { createLinkedInPostingJob } from './jobs/linkedin-post.mjs';
 import { createNotionProjectsJob } from './jobs/notion-projects.mjs';
 import { createPortfolioSyncJob } from './jobs/portfolio-sync.mjs';
 import { createProjectDetailsJob } from './jobs/project-details.mjs';
 import { createDesignInspoJob } from './jobs/design-inspo.mjs';
 import { createWeeklyReportJob } from './jobs/weekly-report.mjs';
 import { createModel } from './model.mjs';
-import { createLinkedInAccount } from './linkedin/account.mjs';
-import { createPublisher } from './linkedin/publish.mjs';
-import { createReviewer } from './linkedin/review.mjs';
-import { createMediaRenderer, findBrowser, projectReadme, runProcess } from './media/render.mjs';
+import { findBrowser, runProcess } from './media/render.mjs';
 import { AUTOMATIONS } from './automations.mjs';
 import { backupIfDue, lastBackupAt } from './backup.mjs';
 import { createConnections } from './connections.mjs';
+import { createInboxReviewer, openInbox } from './inbox.mjs';
 import { openLedger } from './ledger.mjs';
 import { createNotifier } from './notify.mjs';
-import { getProfile } from './profile.mjs';
 import { createOllamaKeeper } from './ollama.mjs';
 import { createQueue } from './queue.mjs';
 import { buildJobs } from './registry.mjs';
@@ -31,36 +26,21 @@ import { fileURLToPath } from 'node:url';
 export const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data');
 export const DATABASE = 'hub.sqlite';
 const SQLITE_FILES = [DATABASE, `${DATABASE}-wal`, `${DATABASE}-shm`, `${DATABASE}-journal`];
-export const LINKEDIN_ACCOUNT_FILE = 'linkedin.json';
-export const LINKEDIN_LEDGER_FILE = 'linkedin-posted.json';
-export const LINKEDIN_REDIRECT_URI = 'http://localhost:4173/linkedin/callback';
+// LinkedIn posting is retired, but on PCs that used it these files can still hold a sign-in and
+// the posted log, so they stay locked to the current user until the person deletes them.
+const LINKEDIN_ACCOUNT_FILE = 'linkedin.json';
+const LINKEDIN_LEDGER_FILE = 'linkedin-posted.json';
 export const CONNECTIONS_FILE = 'connections.json';
 export const SETTINGS_FILE = 'hub-settings.json';
 export const PROJECT_DETAILS_FILE = 'project-details.json';
 const PRIVATE_FILES = [...SQLITE_FILES, LINKEDIN_ACCOUNT_FILE, LINKEDIN_LEDGER_FILE, CONNECTIONS_FILE, SETTINGS_FILE];
 
-// The draft job, then either a review in Loom (the default) or, with linkedin.autoPublish on,
-// posting straight to LinkedIn when an account is connected.
-export function createLinkedInJobs({ dataDir = DATA_DIR, draftJob = createLinkedInDraftJob(), fetch: fetchImpl = fetch } = {}) {
-  const account = createLinkedInAccount({ file: path.join(dataDir, LINKEDIN_ACCOUNT_FILE), redirectUri: LINKEDIN_REDIRECT_URI, fetch: fetchImpl });
-  const publish = createPublisher({ account, ledgerFile: path.join(dataDir, LINKEDIN_LEDGER_FILE), fetch: fetchImpl });
-  // Loom's studio art-directs each project's film with the local model; see src/media/produce.mjs.
-  const githubToken = () => { try { return createConnections({ file: path.join(dataDir, CONNECTIONS_FILE) }).token('github'); } catch { return null; } };
-  const renderMedia = createMediaRenderer({
-    workRoot: path.join(dataDir, 'media-work'),
-    studio: { askJson: createModel(), dataDir, tasteDir: getProfile().design.tasteDir || undefined, readme: projectReadme({ token: githubToken, fetch: fetchImpl }) },
-  });
-  const autoPublish = () => getProfile().linkedin.autoPublish;
-  return { account, review: createReviewer({ publish }), job: createLinkedInPostingJob({ draftJob, publish, renderMedia, autoPublish }) };
-}
-
 // Every active automation's job, ready for the queue. The CLI and the hub both use this, so a
 // scheduled run and a dashboard run behave the same way.
 export function createHubJobs({
-  dataDir = DATA_DIR, draftJob, ollama = createOllamaKeeper(),
+  dataDir = DATA_DIR, handlers = {}, ollama = createOllamaKeeper(),
   connections = createConnections({ file: path.join(dataDir, CONNECTIONS_FILE) }), fetch: fetchImpl = fetch,
 } = {}) {
-  const linkedin = createLinkedInJobs({ dataDir, ...(draftJob ? { draftJob } : {}) });
   // Each run opens the change log on its own, so the CLI and the hub share one record.
   const notionProjects = createNotionProjectsJob({ connections: () => connections, openLedger: () => openLedger(path.join(dataDir, DATABASE)), fetch: fetchImpl });
   const projectDetails = createProjectDetailsJob({
@@ -79,17 +59,25 @@ export function createHubJobs({
   });
   const designInspo = createDesignInspoJob({ askJson: createModel(), dataDir, fetch: fetchImpl });
   const jobs = buildJobs({
-    'linkedin-draft': linkedin.job, 'notion-projects': notionProjects, 'project-details': projectDetails,
+    'notion-projects': notionProjects, 'project-details': projectDetails,
     'portfolio-sync': portfolioSync, 'weekly-report': weeklyReport, 'design-inspo': designInspo,
+    // Tests swap a job's handler here to drive the hub without touching Notion or GitHub.
+    ...handlers,
   }, { automations: AUTOMATIONS, ollama });
   return {
-    jobs, linkedin: linkedin.account, review: linkedin.review, ollama, notionProjects,
+    jobs, ollama, notionProjects,
+    // How each inbox item kind is sent once approved. Mail and posting jobs add theirs here.
+    senders: {},
     undo: { 'notion-page': notionProjects.undo, 'notion-section': projectDetails.undo, 'portfolio-file': portfolioSync.undo },
   };
 }
 
+// Full System32 paths: a bare name resolves through PATH, where Git's own `whoami` (or a planted
+// copy) can come first and report the wrong user for the data folder's permissions.
+const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+
 function windowsUserSid() {
-  const result = spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
+  const result = spawnSync(path.join(SYSTEM32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
   const sid = result.stdout?.match(/S-\d+(?:-\d+)+/i)?.[0];
   if (result.error || result.status !== 0 || !sid) throw new Error('Could not identify the current Windows user.');
   return sid;
@@ -97,7 +85,7 @@ function windowsUserSid() {
 
 function setWindowsAcl(target, sid, directory) {
   const rights = directory ? '(OI)(CI)F' : 'F';
-  const result = spawnSync('icacls.exe', [
+  const result = spawnSync(path.join(SYSTEM32, 'icacls.exe'), [
     target, '/inheritance:r', '/grant:r', `*${sid}:${rights}`, `*S-1-5-18:${rights}`, `*S-1-5-32-544:${rights}`,
   ], { encoding: 'utf8', windowsHide: true });
   if (result.error || result.status !== 0) throw new Error('Could not secure the automation hub data directory.');
@@ -138,14 +126,17 @@ export async function secureDataDirectory(directory) {
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 // `ollama` and `schedule` exist so tests can run the hub without starting Ollama or the schedule.
-export async function startHub({ port = Number(process.env.PORT) || 4173, draftJob = createLinkedInDraftJob(), ollama: keeper = createOllamaKeeper(), schedule = true } = {}) {
+export async function startHub({ port = Number(process.env.PORT) || 4173, handlers = {}, ollama: keeper = createOllamaKeeper(), schedule = true } = {}) {
   await secureDataDirectory(DATA_DIR);
   const dbPath = path.join(DATA_DIR, DATABASE);
   const store = openStore(dbPath);
   const ledger = openLedger(dbPath);
+  const inbox = openInbox(dbPath);
+  inbox.recoverInterrupted();
   const settings = openSettings(path.join(DATA_DIR, SETTINGS_FILE));
   const connections = createConnections({ file: path.join(DATA_DIR, CONNECTIONS_FILE) });
-  const { jobs, linkedin, review, ollama, undo } = createHubJobs({ draftJob, ollama: keeper, connections });
+  const { jobs, ollama, undo, senders } = createHubJobs({ handlers, ollama: keeper, connections });
+  const inboxReviewer = createInboxReviewer({ inbox, senders });
   const backupDir = path.join(DATA_DIR, 'backup');
   let queue;
   let app;
@@ -156,9 +147,9 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, draftJ
     queue.pause();
     scheduler = createScheduler({
       automations: AUTOMATIONS, queue, store, settings, notify: createNotifier(),
-      // Once a day: back up, then prune activity older than 90 days (run history and drafts are kept).
+      // Once a day: back up, then prune activity older than 90 days (run history is kept).
       backup: async () => {
-        const made = await backupIfDue({ dbPath, dir: backupDir, extraFiles: [LINKEDIN_LEDGER_FILE, SETTINGS_FILE, PROJECT_DETAILS_FILE].map((name) => path.join(DATA_DIR, name)) });
+        const made = await backupIfDue({ dbPath, dir: backupDir, extraFiles: [SETTINGS_FILE, PROJECT_DETAILS_FILE].map((name) => path.join(DATA_DIR, name)) });
         if (made) store.pruneEvents(new Date(Date.now() - 90 * 24 * 60 * 60 * 1000));
       },
       log: (message) => console.log(message),
@@ -172,14 +163,15 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, draftJ
       };
     };
     app = await createServer({
-      store, queue, host: '127.0.0.1', port, linkedin,
-      hub: { jobIds: Object.keys(jobs), settings, connections, ledger, health, retries: scheduler.pendingRetries, undo, review },
+      store, queue, host: '127.0.0.1', port,
+      hub: { jobIds: Object.keys(jobs), settings, connections, ledger, health, retries: scheduler.pendingRetries, undo, inbox, inboxReviewer },
     });
     queue.resume();
     if (schedule) scheduler.start();
   } catch (error) {
     scheduler?.stop();
     queue?.destroy();
+    inbox.close();
     ledger.close();
     store.close();
     throw error;
@@ -192,6 +184,7 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, draftJ
       queue.destroy();
       await app.close();
       while (queue.snapshot().activeRun) await delay(50);
+      inbox.close();
       ledger.close();
       store.close();
     })();

@@ -1,14 +1,17 @@
 # Loom
 
 A local automation hub with its own desktop app. It keeps a Notion projects database in step
-with your GitHub repos, writes project summaries, syncs your portfolio site, writes LinkedIn posts
-and posts them, and sends you a weekly report. Everything runs on your own Windows PC with Ollama
+with your GitHub repos, writes project summaries, syncs your portfolio site and sends you a
+weekly report. Everything runs on your own Windows PC with Ollama
 (`qwen3.5:9b-q4_K_M`); nothing calls a paid API.
 
 ## Set up
 
 Requires Windows, Node.js 24 or newer (`node --version`) and [Ollama](https://ollama.com) with
-the model pulled (`ollama pull qwen3.5:9b-q4_K_M`).
+the model pulled (`ollama pull qwen3.5:9b-q4_K_M`). Jobs that write text for people use the
+Codex CLI, signed in with your ChatGPT plan: the Codex desktop app includes it, or run
+`npm i -g @openai/codex` and `codex login`. If Loom can't find it, set `engine.codexPath` in
+`config/profile.json`.
 
 1. Clone the repo and copy the example settings:
 
@@ -24,17 +27,14 @@ the model pulled (`ollama pull qwen3.5:9b-q4_K_M`).
 
    | Setting | Used by |
    | --- | --- |
-   | `name` | LinkedIn posts (the author name on post images) |
+   | `name` | Your name, for jobs that write in your voice |
    | `timeZone` | Every schedule, e.g. `Europe/London`. Leave it out to use the PC's time zone. |
    | `github.user` | Notion projects, Project details, Weekly report |
    | `notion.projectsDatabaseId` | Notion projects, Project details, Portfolio sync (the id in the database's URL) |
    | `notion.reportPageId` | Weekly report (the page the report goes under) |
    | `portfolio.repo`, `portfolio.file`, `portfolio.imagesDir` | Portfolio sync |
-   | `linkedin.folder` | Where `story-bank.md` and `drafts\` live. Defaults to `data\linkedin`. |
-   | `linkedin.topics` | LinkedIn posts: the projects the posts rotate through |
-   | `linkedin.audience`, `linkedin.avoid` | Who posts are written for, and names a post must never contain |
 
-3. Start the hub and add your keys on the **Accounts** page (Notion, GitHub, LinkedIn):
+3. Start the hub and add your keys on the **Accounts** page (Notion, GitHub):
 
    ```powershell
    npm test     # optional: run the checks
@@ -64,17 +64,18 @@ npm run dist
 ```
 
 Closing the window keeps it in the tray. The tray menu has **Open when I sign in** and **Quit**.
-Links to other sites (GitHub, Notion, LinkedIn sign-in) open in your normal browser.
+Links to other sites (GitHub, Notion) open in your normal browser.
 The hub's own code stays dependency-free; Electron is only in `desktop/`.
 
 ## What you see
 
 - **Overview**: one tile per automation with its status, last result and next run.
+- **Inbox**: every email, post or reply an automation wrote, waiting for you. **Approve and send**, **Edit** or **Discard**; nothing leaves this PC without that click, and an item is sent at most once. The sidebar shows how many are waiting.
 - **Automation page**: schedule, next and last run, run history and the latest output.
 - **Activity**: a timestamped log of everything the hub has done.
 - **Live activity panel**: the same log beside your page on wide screens.
 - **Changes**: every change the hub made outside this PC, with the value before and after. A Notion change can be undone, and the hub then leaves that field alone for good.
-- **Accounts**: the Notion and GitHub keys, and a link to the LinkedIn sign-in.
+- **Accounts**: the Notion and GitHub keys.
 - **Health strip** on the overview: whether Ollama is running, free disk space and the last backup.
 - **Runs on schedule** switch on each automation page turns its schedule off or on.
 - **Pause all**: stops new runs from starting until you resume. A run already in progress keeps going; use **Stop run** on its page to end it.
@@ -88,56 +89,19 @@ day since it starts at login. If the PC was off at a run's time, the hub runs it
 as long as that time was less than 12 hours ago. A run that fails for a reason that can pass
 (Ollama starting, the network, a busy API) is tried again 15 minutes later, up to 3 tries in all.
 A run that fails for good shows a Windows notification. Before a job that uses the model, the
-hub starts Ollama if it isn't running. Model jobs stop after 20 minutes (LinkedIn after 30),
-other jobs after 5.
+hub starts Ollama if it isn't running. Model jobs stop after 20 minutes (Project details
+after 45), other jobs after 5.
 
 To run an automation from Windows Task Scheduler instead, use:
 
 ```powershell
-node <path-to-loom>\src\cli.mjs run linkedin-draft
+node <path-to-loom>\src\cli.mjs run notion-projects
 ```
 
 Scheduled runs are written to the same database as the dashboard, so they appear there
 whether or not the hub was open at the time. Only one model job runs at a time; a second
 run for the same automation on the same day is skipped. The exit code is `0` for success
 or a same-day skip, `1` for a failed or stopped run, and `2` for a bad command.
-
-## LinkedIn posting
-
-Each finished draft, with its video or image, waits on the Drafts page until you click
-**Approve and post** (or **Discard**); only then is it posted through the official API, with the
-repo link as the first comment. The review state sits beside the draft as `<draft>.review.json`.
-To post without review, set `"autoPublish": true` under `linkedin` in `config/profile.json` and
-restart Loom. Drafts are written from `story-bank.md` in your LinkedIn folder: one fact per line,
-naming the project it is about. Posting stays off until you connect an account on the LinkedIn posts page:
-
-1. At https://www.linkedin.com/developers/apps create an app (any company page you own works).
-2. Under **Products**, add **Share on LinkedIn** and **Sign In with LinkedIn using OpenID Connect**.
-3. Under **Auth**, add the redirect URL `http://localhost:4173/linkedin/callback`.
-4. Paste the Client ID and Client secret into the dashboard, then click **Connect LinkedIn**.
-
-The sign-in lasts 60 days; the page warns a week before it ends. A draft is never posted
-twice (`data\linkedin-posted.json` records each one), and a draft that still has a bracket or
-placeholder is saved without posting. If a post attempt loses its connection mid-request the
-draft is not retried, since it may already be live.
-
-## Brand rules and the copy benchmark
-
-`config/brand.json` holds the voice rules, banned phrases, length, hashtag and readability limits.
-The draft script reads it on every run, so editing it changes the next draft; no retraining is
-involved. Bump `version` when you change it, so benchmark results say which rules they used.
-Visual tokens (palettes, type, directions) still live in `media/library/taste`.
-
-The benchmark scores posts against those rules and the Story Bank, and writes a scorecard to
-`data/eval/<time>/scorecard.md` with empty columns for your own ratings:
-
-```powershell
-node scripts/eval-copy.mjs              # score the latest 20 saved drafts (no model needed)
-node scripts/eval-copy.mjs --generate   # one fresh dry-run draft per topic with Qwen, then score
-```
-
-`eval/benchmark.json` picks the topics (empty means all `linkedin.topics`) and runs per topic.
-Dry runs never save a draft or post anything.
 
 ## Notion projects
 
@@ -217,9 +181,11 @@ never edits it afterwards.
 ## Data
 
 - Run history, activity and the change log: `data\hub.sqlite`, readable only by your Windows user.
-- Activity events older than 90 days are pruned. Drafts, run history and the change log are kept.
+- Activity events older than 90 days are pruned. Run history and the change log are kept.
+- Inbox items (the full text of drafted emails and posts, and who they go to) are stored in `data\hub.sqlite`, so they are also in its daily backups. Both stay on this PC, readable only by your Windows user.
 - A backup of the database and the small ledgers goes to `data\backup\hub-<date>` once a day; the last 14 are kept. Keys are not copied into backups.
 - Which repo version each project's details were written from: `data\project-details.json`.
 - Notion and GitHub keys: `data\connections.json`; on/off switches: `data\hub-settings.json`. Both are readable only by your Windows user.
-- LinkedIn drafts: `drafts\` in your LinkedIn folder (`data\linkedin\drafts` by default).
-- LinkedIn app keys and sign-in: `data\linkedin.json`, readable only by your Windows user.
+- LinkedIn posting is retired. On a PC that used it, `data\linkedin.json` still holds the LinkedIn
+  sign-in (readable only by your Windows user) and `data\linkedin\drafts` the old drafts. Delete
+  them when you no longer want them, and remove the app at https://www.linkedin.com/developers/apps.

@@ -81,14 +81,14 @@ test('direct entrypoint stores private hub data beside the code, not in the laun
   });
 });
 
-test('hub aborts an active draft job before HTTP shutdown completes', async () => {
+test('hub aborts an active job before HTTP shutdown completes', async () => {
   await withCopiedHub(async ({ hubRoot }) => {
     const { startHub } = await import(pathToFileURL(path.join(hubRoot, 'src', 'bootstrap.mjs')).href);
     let markStarted;
     let markAborted;
     const started = new Promise((resolve) => { markStarted = resolve; });
     const aborted = new Promise((resolve) => { markAborted = resolve; });
-    const draftJob = {
+    const slowJob = {
       run({ signal }) {
         markStarted();
         return new Promise((resolve) => signal.addEventListener('abort', () => {
@@ -97,7 +97,7 @@ test('hub aborts an active draft job before HTTP shutdown completes', async () =
         }, { once: true }));
       },
     };
-    const app = await startHub({ port: 0, draftJob, schedule: false, ollama: { isUp: async () => true, ensure: async () => ({ started: false }) } });
+    const app = await startHub({ port: 0, handlers: { 'notion-projects': slowJob }, schedule: false, ollama: { isUp: async () => true, ensure: async () => ({ started: false }) } });
     const closeServer = app.server.close.bind(app.server);
     let finishServerClose;
     app.server.close = (callback) => {
@@ -111,7 +111,7 @@ test('hub aborts an active draft job before HTTP shutdown completes', async () =
     };
     let closing;
     try {
-      const launch = await fetch(`http://127.0.0.1:${app.address.port}/api/jobs/linkedin-draft`, { method: 'POST' });
+      const launch = await fetch(`http://127.0.0.1:${app.address.port}/api/jobs/notion-projects`, { method: 'POST' });
       assert.equal(launch.status, 202);
       await started;
 
@@ -120,7 +120,7 @@ test('hub aborts an active draft job before HTTP shutdown completes', async () =
         aborted.then(() => true),
         new Promise((resolve) => setTimeout(() => resolve(false), 500)),
       ]);
-      assert.equal(abortedBeforeDrain, true, 'active draft must be aborted before HTTP drain completes');
+      assert.equal(abortedBeforeDrain, true, 'active job must be aborted before HTTP drain completes');
       finishServerClose();
       await closing;
     } finally {

@@ -32,7 +32,7 @@ test('queue is FIFO, single-flight, pausable, and rejects same-day duplicates', 
     let maxActive = 0;
     const queue = createQueue({
       store,
-      jobs: { 'linkedin-draft': { async run({ date }) {
+      jobs: { 'notion-projects': { async run({ date }) {
         started.push(date);
         active += 1;
         maxActive = Math.max(maxActive, active);
@@ -43,10 +43,10 @@ test('queue is FIFO, single-flight, pausable, and rejects same-day duplicates', 
       retryDelayMs: 20,
     });
 
-    const first = queue.enqueue('linkedin-draft', firstDate);
+    const first = queue.enqueue('notion-projects', firstDate);
     await waitForState(store, first.runId, 'running');
-    assert.throws(() => queue.enqueue('linkedin-draft', firstDate), { code: 'ERR_DUPLICATE_RUN' });
-    const second = queue.enqueue('linkedin-draft', secondDate);
+    assert.throws(() => queue.enqueue('notion-projects', firstDate), { code: 'ERR_DUPLICATE_RUN' });
+    const second = queue.enqueue('notion-projects', secondDate);
     queue.pause();
     releaseFirst();
     await waitForState(store, first.runId, 'succeeded');
@@ -68,11 +68,11 @@ test('queue retries a busy cross-process lease without dropping the queued run',
     assert.equal(store.acquireLease('lease-owner').acquired, true);
     const queue = createQueue({
       store,
-      jobs: { 'linkedin-draft': { async run() { return { summary: 'Done', artifactPath: null }; } } },
+      jobs: { 'notion-projects': { async run() { return { summary: 'Done', artifactPath: null }; } } },
       retryDelayMs: 20,
     });
 
-    const run = queue.enqueue('linkedin-draft', '2026-10-14');
+    const run = queue.enqueue('notion-projects', '2026-10-14');
     await new Promise((resolve) => setTimeout(resolve, 60));
     assert.equal(store.getSnapshot().runs.find((item) => item.runId === run.runId).state, 'queued');
     assert.equal(store.releaseLease('lease-owner'), true);
@@ -82,12 +82,12 @@ test('queue retries a busy cross-process lease without dropping the queued run',
 
 test('stopping the active run aborts its handler and records cancelled', async () => {
   await withStore(async (store) => {
-    const queue = createQueue({ store, jobs: { 'linkedin-draft': { run({ signal }) {
+    const queue = createQueue({ store, jobs: { 'notion-projects': { run({ signal }) {
       return new Promise((resolve, reject) => signal.addEventListener('abort', () => {
         reject(Object.assign(new Error('stopped'), { name: 'AbortError' }));
       }, { once: true }));
     } } } });
-    const run = queue.enqueue('linkedin-draft', '2026-10-14');
+    const run = queue.enqueue('notion-projects', '2026-10-14');
     await waitForState(store, run.runId, 'running');
     assert.equal(queue.stop(run.runId), true);
     await waitForState(store, run.runId, 'cancelled');
@@ -97,12 +97,12 @@ test('stopping the active run aborts its handler and records cancelled', async (
 
 test('destroy records interrupted after the active handler exits', async () => {
   await withStore(async (store) => {
-    const queue = createQueue({ store, jobs: { 'linkedin-draft': { run({ signal }) {
+    const queue = createQueue({ store, jobs: { 'notion-projects': { run({ signal }) {
       return new Promise((resolve, reject) => signal.addEventListener('abort', () => {
         reject(Object.assign(new Error('hub closed'), { name: 'AbortError' }));
       }, { once: true }));
     } } } });
-    const run = queue.enqueue('linkedin-draft', '2026-10-14');
+    const run = queue.enqueue('notion-projects', '2026-10-14');
     await waitForState(store, run.runId, 'running');
     queue.destroy();
     await waitForState(store, run.runId, 'interrupted');

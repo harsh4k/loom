@@ -45,8 +45,7 @@ async function bootDashboard(snapshots) {
     fetch: async (url) => ({
       ok: true, status: 200,
       json: async () => (url === '/api/automations' ? { automations: AUTOMATIONS }
-        : url === '/api/linkedin' ? { configured: false, connected: false, redirectUri: 'http://localhost:4173/linkedin/callback' }
-          : url === '/api/health' ? { ollama: true, diskFreeBytes: 50 * 1024 ** 3, lastBackupAt: null }
+        : url === '/api/health' ? { ollama: true, diskFreeBytes: 50 * 1024 ** 3, lastBackupAt: null }
             : url === '/api/connections' ? { notion: { connected: false }, github: { connected: false } }
               : snapshots.shift()),
     }),

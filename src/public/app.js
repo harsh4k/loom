@@ -1,7 +1,7 @@
 const $ = (selector) => document.querySelector(selector);
 const api = (path, options = {}) => fetch(path, { cache: 'no-store', ...options });
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const VIEWS = ['overview', 'automation', 'activity', 'changes', 'accounts', 'drafts'];
+const VIEWS = ['overview', 'automation', 'inbox', 'activity', 'changes', 'accounts'];
 const STATE_LABELS = {
   queued: 'Queued', running: 'Running', succeeded: 'Done', failed: 'Failed',
   cancelled: 'Stopped', interrupted: 'Interrupted', idle: 'Idle', paused: 'Paused', planned: 'Not set up', off: 'Off',
@@ -97,7 +97,7 @@ function appIcon(app, large = false) {
 }
 
 // Each automation keeps one pastel, so its card and its detail page match.
-const TONES = { 'linkedin-draft': 'blue', 'notion-projects': 'yellow', 'project-details': 'pink', 'portfolio-sync': 'green', 'weekly-report': 'lilac' };
+const TONES = { 'notion-projects': 'yellow', 'project-details': 'pink', 'portfolio-sync': 'green', 'weekly-report': 'lilac' };
 const TONE_CYCLE = ['yellow', 'pink', 'green', 'blue', 'lilac'];
 function toneOf(automation, index = 0) { return TONES[automation.id] ?? TONE_CYCLE[index % TONE_CYCLE.length]; }
 const hourFormat = formatter({ hour: 'numeric', hourCycle: 'h23' });
@@ -111,15 +111,10 @@ const seenEvents = new WeakMap();
 let automations = [];
 let snapshot = { paused: false, activeRun: null, queuedRuns: [], recentRuns: [], events: [] };
 let currentView = 'overview';
-let selectedId = 'linkedin-draft';
+let selectedId = 'notion-projects';
 let pollTimer = null;
 let refreshing = false;
 let actionInFlight = '';
-let draft = { runId: '', text: '', state: 'empty' };
-let draftRequest = '';
-let reviewInFlight = '';
-let linkedin = null;
-let editingLinkedInApp = false;
 let health = null;
 let connections = null;
 let changes = [];
@@ -182,6 +177,7 @@ function setView(view, { focus = true } = {}) {
   });
   if (!focus) return;
   if (view === 'automation') $('#detail-title').focus({ preventScroll: true });
+  if (view === 'inbox') $('#inbox-title').focus({ preventScroll: true });
   if (view === 'activity') $('#activity-title').focus({ preventScroll: true });
   if (view === 'changes') { $('#changes-title').focus({ preventScroll: true }); void loadChanges(); }
   if (view === 'accounts') $('#accounts-title').focus({ preventScroll: true });
@@ -271,9 +267,6 @@ function renderOverview() {
       : setup.length ? `Needs setup: add ${setup.join(', ')} to config/profile.json`
       : automation.enabled === false ? 'Turned off. It won’t run on its schedule.'
         : next ? `Next run ${displayTime(next)}` : 'No schedule');
-    if (automation.id === 'linkedin-draft' && linkedin && !linkedin.connected) {
-      foot.append(node('span', 'tile-warning', ' · Posting is off until you connect LinkedIn'));
-    }
     clear(tile);
     tile.append(head, name, meta, foot);
     tile.setAttribute('aria-label', `${automation.name}, ${STATE_LABELS[state]}. ${detail}`);
@@ -334,67 +327,6 @@ function renderDetail() {
   toggle.disabled = Boolean(actionInFlight) || !automation.schedule;
   toggle.hidden = !automation.schedule;
   renderRuns(automation.id);
-  const isLinkedIn = automation.id === 'linkedin-draft';
-  $('#latest-output').hidden = !isLinkedIn;
-  if (isLinkedIn) renderDraft($('#draft-preview-workspace'));
-  renderLinkedIn(isLinkedIn);
-}
-
-function renderLinkedIn(visible) {
-  const panel = $('#linkedin-account');
-  panel.hidden = !visible || !linkedin;
-  if (panel.hidden) return;
-  const showForm = !linkedin.configured || editingLinkedInApp;
-  $('#linkedin-app-form').hidden = !showForm;
-  $('#linkedin-connect').hidden = showForm || linkedin.connected;
-  $('#linkedin-connected').hidden = showForm || !linkedin.connected;
-  $('#linkedin-redirect').textContent = linkedin.redirectUri;
-  if (linkedin.connected) {
-    const how = linkedin.autoPublish ? 'Posting automatically' : 'Posting after your approval';
-    $('#linkedin-connected-text').textContent = linkedin.name ? `${how} as ${linkedin.name}.` : `${how}.`;
-    const expiry = $('#linkedin-expiry');
-    const until = formatter({ day: 'numeric', month: 'long' }).format(new Date(linkedin.expiresAt));
-    expiry.textContent = linkedin.expiresSoon
-      ? `LinkedIn sign-in ends on ${until}. Sign in again before then to keep posting.`
-      : `${linkedin.autoPublish ? 'Each new draft is posted' : 'Each draft you approve in Drafts is posted'} with its repo link as the first comment. Sign-in lasts until ${until}.`;
-    expiry.classList.toggle('is-warning', linkedin.expiresSoon);
-  }
-}
-
-async function loadLinkedIn() {
-  try { linkedin = await jsonResponse(await api('/api/linkedin')); } catch { /* Keep the last known state. */ }
-}
-
-async function linkedInAction(endpoint, body) {
-  if (actionInFlight) return false;
-  actionInFlight = 'linkedin';
-  clearError($('#action-alert'));
-  try {
-    const options = { method: 'POST' };
-    if (body) { options.headers = { 'Content-Type': 'application/json' }; options.body = JSON.stringify(body); }
-    linkedin = await jsonResponse(await api(endpoint, options));
-    editingLinkedInApp = false;
-    announce(body ? 'LinkedIn app keys saved.' : 'LinkedIn disconnected. Drafts will be saved without posting.');
-    return true;
-  } catch (error) {
-    showError($('#action-alert'), error.message || 'That didn’t work. Try again.');
-    return false;
-  } finally { actionInFlight = ''; render(); }
-}
-
-// The sign-in callback returns here with ?linkedin=connected or an error message.
-function showLinkedInResult() {
-  const params = new URLSearchParams(location.search);
-  const result = params.get('linkedin');
-  if (result === null) return;
-  history.replaceState(null, '', location.pathname);
-  const banner = $('#action-alert');
-  if (result === 'connected') {
-    banner.classList.replace('banner-error', 'banner-success');
-    banner.setAttribute('role', 'status');
-    showError(banner, 'LinkedIn is connected. Approve a draft in Drafts to post it.');
-  } else showError(banner, result.slice(0, 300));
-  openAutomation('linkedin-draft');
 }
 
 function renderRuns(jobId) {
@@ -444,48 +376,6 @@ function renderEvents(target, events, limit) {
   }
 }
 
-function renderDraft(target) {
-  // Rebuilding on every poll would restart the video, so only redraw when the draft changes.
-  const key = `${draft.runId}:${draft.state}:${draft.media?.video ? 'v' : ''}${draft.media?.image ? 'i' : ''}:${draft.review?.state ?? ''}:${reviewInFlight}`;
-  if (target.dataset.rendered === key) return;
-  target.dataset.rendered = key;
-  clear(target);
-  if (draft.state === 'ready') {
-    const base = `/api/drafts/${encodeURIComponent(draft.runId)}`;
-    if (draft.review) target.append(reviewBar(draft.review));
-    if (draft.media?.video || draft.media?.image) {
-      const frame = node('div', 'draft-media');
-      if (draft.media.video) {
-        const video = node('video', 'draft-video');
-        Object.assign(video, { controls: true, muted: true, loop: true, playsInline: true, preload: 'metadata' });
-        if (draft.media.image) video.poster = `${base}/image`;
-        video.src = `${base}/video`;
-        video.setAttribute('aria-label', 'Post video');
-        frame.append(video);
-      }
-      if (draft.media.image) {
-        const image = node('img', 'draft-image');
-        image.src = `${base}/image`;
-        image.alt = 'Post image';
-        frame.append(image);
-      }
-      target.append(frame);
-    }
-    const preview = node('pre', 'draft-text');
-    preview.setAttribute('aria-label', 'Draft text');
-    preview.textContent = draft.text;
-    target.append(preview);
-    return;
-  }
-  const messages = {
-    empty: 'The latest draft will show up here after a run writes one.',
-    loading: 'Loading the latest draft…',
-    unavailable: 'The latest run didn’t save a draft file.',
-    error: 'The draft couldn’t be loaded. It will be tried again shortly.',
-  };
-  target.append(node('p', 'list-empty', messages[draft.state]));
-}
-
 const GB = 1024 ** 3;
 function renderHealth() {
   const strip = $('#health-strip');
@@ -502,11 +392,6 @@ function renderHealth() {
 }
 
 function renderAccounts() {
-  const status = $('#account-linkedin-status');
-  status.textContent = !linkedin ? 'Checking…'
-    : linkedin.connected ? `Connected${linkedin.name ? ` as ${linkedin.name}` : ''}.${linkedin.expiresSoon ? ' Sign-in ends soon.' : ''}`
-      : 'Not connected. Drafts are saved but not posted.';
-  status.classList.toggle('is-problem', Boolean(linkedin && (!linkedin.connected || linkedin.expiresSoon)));
   for (const body of document.querySelectorAll('[data-provider]:not(button)')) {
     const entry = connections?.[body.dataset.provider];
     const line = body.querySelector('[data-role="status"]');
@@ -602,72 +487,8 @@ function render() {
   renderEvents($('#context-events'), snapshot.events, 14);
   renderEvents($('#all-events'), snapshot.events, 250);
   $('#event-count').textContent = String(snapshot.events.length);
-  renderDraft($('#draft-preview-full'));
   renderAccounts();
   if (currentView === 'changes') renderChanges();
-}
-
-// The approval gate: a draft waiting for review shows Approve and Discard; nothing posts without a click.
-const REVIEW_TEXT = {
-  awaiting: 'Waiting for your approval. Nothing has been posted.',
-  posted: 'Approved and posted to LinkedIn.',
-  discarded: 'Discarded. This draft won’t be posted.',
-};
-function reviewBar(review) {
-  const bar = node('div', 'draft-review');
-  bar.dataset.state = review.state;
-  bar.append(node('p', 'draft-review-text', REVIEW_TEXT[review.state] ?? ''));
-  if (review.state !== 'awaiting') return bar;
-  const approve = node('button', 'button button-primary', reviewInFlight === 'approve' ? 'Posting…' : 'Approve and post');
-  const discard = node('button', 'button button-destructive', 'Discard');
-  for (const [button, action] of [[approve, 'approve'], [discard, 'discard']]) {
-    button.type = 'button';
-    button.disabled = Boolean(reviewInFlight);
-    button.addEventListener('click', () => { void decideDraft(action); });
-  }
-  bar.append(approve, discard);
-  return bar;
-}
-async function decideDraft(action) {
-  if (reviewInFlight || !draft.runId) return;
-  if (action === 'approve' && !window.confirm('Post this draft to LinkedIn now?')) return;
-  const runId = draft.runId;
-  reviewInFlight = action;
-  const show = () => { renderDraft($('#draft-preview-workspace')); renderDraft($('#draft-preview-full')); };
-  show();
-  try {
-    const result = await jsonResponse(await api(`/api/drafts/${encodeURIComponent(runId)}/${action}`, { method: 'POST' }));
-    if (draft.runId === runId && result?.state) draft.review = { ...draft.review, state: result.state };
-    announce(result?.summary || 'Done.');
-  } catch (error) {
-    announce(error.message || 'That didn’t work. Try again.');
-  } finally { reviewInFlight = ''; show(); }
-}
-
-async function loadDraft() {
-  const completed = snapshot.recentRuns.find((run) => run.jobId === 'linkedin-draft' && run.state === 'succeeded');
-  const show = () => { renderDraft($('#draft-preview-workspace')); renderDraft($('#draft-preview-full')); };
-  if (!completed) { draft = { runId: '', text: '', state: 'empty' }; show(); return; }
-  if (draft.runId === completed.runId && draft.state !== 'error') return;
-  if (draftRequest === completed.runId) return;
-  draftRequest = completed.runId;
-  draft = { runId: completed.runId, text: '', state: 'loading' };
-  show();
-  try {
-    const response = await api(`/api/drafts/${encodeURIComponent(completed.runId)}`);
-    if (response.status === 404) { draft = { runId: completed.runId, text: '', state: 'unavailable' }; return; }
-    if (!response.ok) throw errorFrom(response, null);
-    const text = await response.text();
-    const exists = async (kind) => {
-      try { return (await api(`/api/drafts/${encodeURIComponent(completed.runId)}/${kind}`, { method: 'HEAD' })).ok; } catch { return false; }
-    };
-    const review = async () => {
-      try { const reply = await api(`/api/drafts/${encodeURIComponent(completed.runId)}/review`); return reply.ok ? await reply.json() : null; } catch { return null; }
-    };
-    const [video, image, reviewed] = await Promise.all([exists('video'), exists('image'), review()]);
-    draft = { runId: completed.runId, text, state: 'ready', media: { video, image }, review: reviewed };
-  } catch { draft = { runId: completed.runId, text: '', state: 'error' }; }
-  finally { draftRequest = ''; show(); }
 }
 
 async function refresh() {
@@ -680,11 +501,12 @@ async function refresh() {
     const nextSnapshot = await jsonResponse(await api('/api/snapshot'));
     announceRunTransitions(snapshot, nextSnapshot);
     snapshot = nextSnapshot;
-    await Promise.all([loadLinkedIn(), loadHubState()]);
+    await loadHubState();
     if (currentView === 'changes') await loadChanges();
+    // inbox.js loads after this file; its count shows in the sidebar on every page.
+    if (typeof loadInbox === 'function') await loadInbox();
     clearError($('#connection-alert'));
     render();
-    void loadDraft();
   } catch {
     showError($('#connection-alert'), 'Can’t reach the hub on this PC. Showing the last update; check that it’s still running.');
   } finally { refreshing = false; }
@@ -731,7 +553,6 @@ document.addEventListener('click', (event) => {
       }, enabled ? `${automation.name} will run on its schedule.` : `${automation.name} is turned off.`);
     }
   }
-  if (action === 'open-linkedin') openAutomation('linkedin-draft');
   if (action === 'disconnect') {
     const provider = target.closest('[data-action]').dataset.provider;
     void hubAction('disconnect', async () => { connections = await postJson(`/api/connections/${provider}/disconnect`); }, 'Disconnected.');
@@ -740,8 +561,6 @@ document.addEventListener('click', (event) => {
     const id = target.closest('[data-action]').dataset.change;
     void hubAction('undo', async () => { await postJson(`/api/changes/${encodeURIComponent(id)}/undo`); await loadChanges(); }, 'Change put back.');
   }
-  if (action === 'linkedin-disconnect') void linkedInAction('/api/linkedin/disconnect');
-  if (action === 'linkedin-edit-app') { editingLinkedInApp = true; render(); $('#linkedin-app-form input[name="clientId"]').focus(); }
   if (action === 'pause') void runAction('pause', snapshot.paused ? '/api/resume' : '/api/pause');
   if (action === 'open-stop' && snapshot.activeRun) $('#stop-dialog').showModal();
   if (action === 'show-active') {
@@ -749,13 +568,6 @@ document.addEventListener('click', (event) => {
     const busy = snapshot.activeRun ?? snapshot.queuedRuns[0];
     if (busy) openAutomation(busy.jobId);
   }
-});
-
-$('#linkedin-app-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  void linkedInAction('/api/linkedin/app', { clientId: String(form.get('clientId') ?? '').trim(), clientSecret: String(form.get('clientSecret') ?? '').trim() })
-    .then((saved) => { if (saved) event.target.reset(); });
 });
 
 document.querySelectorAll('form[data-role="form"]').forEach((form) => {
@@ -779,4 +591,4 @@ document.addEventListener('visibilitychange', () => {
 });
 
 setView(currentView, { focus: false });
-void refresh().finally(() => { showLinkedInResult(); schedulePoll(); });
+void refresh().finally(() => { schedulePoll(); });

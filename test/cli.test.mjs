@@ -19,8 +19,8 @@ const quiet = () => {};
 
 test('scheduled run records success in the shared store and exits 0', async () => {
   await withStore(async (store) => {
-    const jobs = { 'linkedin-draft': { run: async () => ({ summary: 'Draft saved.', artifactPath: null }) } };
-    const code = await runOnce({ jobId: 'linkedin-draft', jobs, store, date: '2026-10-16', log: quiet });
+    const jobs = { 'notion-projects': { run: async () => ({ summary: 'Draft saved.', artifactPath: null }) } };
+    const code = await runOnce({ jobId: 'notion-projects', jobs, store, date: '2026-10-16', log: quiet });
     assert.equal(code, 0);
     const [run] = store.getSnapshot().runs;
     assert.equal(run.state, 'succeeded');
@@ -30,8 +30,8 @@ test('scheduled run records success in the shared store and exits 0', async () =
 
 test('scheduled run exits 1 when the job fails', async () => {
   await withStore(async (store) => {
-    const jobs = { 'linkedin-draft': { run: async () => { throw new Error('Ollama is not running'); } } };
-    const code = await runOnce({ jobId: 'linkedin-draft', jobs, store, date: '2026-10-16', log: quiet });
+    const jobs = { 'notion-projects': { run: async () => { throw new Error('Ollama is not running'); } } };
+    const code = await runOnce({ jobId: 'notion-projects', jobs, store, date: '2026-10-16', log: quiet });
     assert.equal(code, 1);
     assert.equal(store.getSnapshot().runs[0].state, 'failed');
   });
@@ -40,9 +40,9 @@ test('scheduled run exits 1 when the job fails', async () => {
 test('a second scheduled run on the same date is a no-op that exits 0', async () => {
   await withStore(async (store) => {
     let calls = 0;
-    const jobs = { 'linkedin-draft': { run: async () => { calls++; return { summary: 'Draft saved.', artifactPath: null }; } } };
-    await runOnce({ jobId: 'linkedin-draft', jobs, store, date: '2026-10-16', log: quiet });
-    const code = await runOnce({ jobId: 'linkedin-draft', jobs, store, date: '2026-10-16', log: quiet });
+    const jobs = { 'notion-projects': { run: async () => { calls++; return { summary: 'Draft saved.', artifactPath: null }; } } };
+    await runOnce({ jobId: 'notion-projects', jobs, store, date: '2026-10-16', log: quiet });
+    const code = await runOnce({ jobId: 'notion-projects', jobs, store, date: '2026-10-16', log: quiet });
     assert.equal(code, 0);
     assert.equal(calls, 1);
     assert.equal(store.getSnapshot().runs.length, 1);

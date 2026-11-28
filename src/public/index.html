@@ -11,6 +11,7 @@
     <meta name="theme-color" content="#f7f0e3">
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
+    <script src="/inbox.js" defer></script>
   </head>
   <body data-view="overview">
     <!-- Brand paths from Simple Icons; kept local so the dashboard makes no third-party requests. -->
@@ -36,10 +37,10 @@
         <p class="nav-label" aria-hidden="true">General</p>
         <nav class="nav" aria-label="Views">
           <button class="nav-button is-selected" type="button" data-view="overview" aria-pressed="true"><svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#icon-overview"></use></svg><span>Overview</span></button>
+          <button class="nav-button" type="button" data-view="inbox" aria-pressed="false"><svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#icon-drafts"></use></svg><span>Inbox</span><span class="count nav-count" id="inbox-count" aria-hidden="true" hidden>0</span></button>
           <button class="nav-button" type="button" data-view="activity" aria-pressed="false"><svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#icon-activity"></use></svg><span>Activity</span></button>
           <button class="nav-button" type="button" data-view="changes" aria-pressed="false"><svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#icon-changes"></use></svg><span>Changes</span></button>
           <button class="nav-button" type="button" data-view="accounts" aria-pressed="false"><svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#icon-accounts"></use></svg><span>Accounts</span></button>
-          <button class="nav-button" type="button" data-view="drafts" aria-pressed="false"><svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#icon-drafts"></use></svg><span>Drafts</span></button>
         </nav>
         <div class="sidebar-foot">
           <a class="running-pill" id="global-indicator" href="#detail-title" data-action="show-active" hidden>
@@ -89,39 +90,6 @@
               </div>
               <p class="current-run" id="run-summary" aria-live="off">No run is active.</p>
 
-              <section class="group" id="linkedin-account" aria-labelledby="linkedin-account-title" hidden>
-                <h2 class="group-title" id="linkedin-account-title">LinkedIn account</h2>
-                <div class="group-body account-body">
-                  <div id="linkedin-connected" hidden>
-                    <p class="account-line"><span class="account-dot" aria-hidden="true"></span><span id="linkedin-connected-text">Posting after your approval.</span></p>
-                    <p class="account-note" id="linkedin-expiry"></p>
-                    <div class="account-actions">
-                      <a class="button button-secondary" href="/linkedin/connect">Sign in again</a>
-                      <button class="button button-destructive" type="button" data-action="linkedin-disconnect">Disconnect</button>
-                    </div>
-                  </div>
-                  <div id="linkedin-connect" hidden>
-                    <p class="account-line">Drafts are saved but not posted until you sign in.</p>
-                    <div class="account-actions">
-                      <a class="button button-primary" href="/linkedin/connect">Connect LinkedIn</a>
-                      <button class="button button-secondary" type="button" data-action="linkedin-edit-app">Change app keys</button>
-                    </div>
-                  </div>
-                  <form id="linkedin-app-form" class="account-form" hidden>
-                    <p class="account-line">Drafts are saved but not posted. Add your LinkedIn developer app keys to turn on posting.</p>
-                    <p class="account-note">In the app's Auth tab, add this redirect URL: <code id="linkedin-redirect"></code></p>
-                    <label class="field"><span>Client ID</span><input name="clientId" autocomplete="off" spellcheck="false" required></label>
-                    <label class="field"><span>Client secret</span><input name="clientSecret" type="password" autocomplete="off" spellcheck="false" required></label>
-                    <div class="account-actions"><button class="button button-primary" type="submit">Save keys</button></div>
-                  </form>
-                </div>
-              </section>
-
-              <section class="group" id="latest-output" aria-labelledby="latest-output-title">
-                <h2 class="group-title" id="latest-output-title">Latest draft</h2>
-                <div class="group-body draft-body" id="draft-preview-workspace"></div>
-              </section>
-
               <section class="group" aria-labelledby="recent-runs-title">
                 <h2 class="group-title" id="recent-runs-title">Run history <span class="count" id="run-count">0</span></h2>
                 <ul class="group-body list" id="run-list"></ul>
@@ -150,18 +118,26 @@
             <ol class="group-body list" id="change-list"></ol>
           </section>
 
+          <section class="page" data-page="inbox" aria-labelledby="inbox-title" hidden>
+            <header class="page-head">
+              <h1 id="inbox-title" tabindex="-1">Inbox</h1>
+              <p class="page-sub">Emails, posts and replies your automations wrote. Nothing leaves this PC until you approve it here.</p>
+            </header>
+            <section class="group" aria-labelledby="inbox-waiting-title">
+              <h2 class="group-title" id="inbox-waiting-title">Waiting for you <span class="count" id="inbox-waiting-count">0</span></h2>
+              <div class="inbox-list" id="inbox-waiting" aria-live="polite"></div>
+            </section>
+            <section class="group" aria-labelledby="inbox-decided-title">
+              <h2 class="group-title" id="inbox-decided-title">Decided</h2>
+              <ol class="group-body list" id="inbox-decided"></ol>
+            </section>
+          </section>
+
           <section class="page" data-page="accounts" aria-labelledby="accounts-title" hidden>
             <header class="page-head">
               <h1 id="accounts-title" tabindex="-1">Accounts</h1>
               <p class="page-sub">The apps your automations work in. Keys stay on this PC and are readable only by your Windows user.</p>
             </header>
-            <section class="group" aria-labelledby="account-linkedin-title">
-              <h2 class="group-title" id="account-linkedin-title">LinkedIn</h2>
-              <div class="group-body account-body">
-                <p class="account-line" id="account-linkedin-status">Checking…</p>
-                <div class="account-actions"><button class="button button-secondary" type="button" data-action="open-linkedin">Open LinkedIn posts</button></div>
-              </div>
-            </section>
             <section class="group" aria-labelledby="account-notion-title">
               <h2 class="group-title" id="account-notion-title">Notion</h2>
               <div class="group-body account-body" data-provider="notion">
@@ -188,13 +164,6 @@
             </section>
           </section>
 
-          <section class="page" data-page="drafts" aria-labelledby="drafts-title" hidden>
-            <header class="page-head">
-              <h1 id="drafts-title">Drafts</h1>
-              <p class="page-sub">The latest LinkedIn draft, exactly as it was saved on this PC.</p>
-            </header>
-            <div class="group-body draft-body" id="draft-preview-full"></div>
-          </section>
         </main>
 
         <aside class="side-panel material" aria-labelledby="context-activity-title">

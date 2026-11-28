@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -30,7 +30,7 @@ async function waitForRun(store, runId, predicate) {
 async function withServer(run, { handler, serverOptions = {} } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'automation-hub-server-'));
   const store = openStore(path.join(dir, 'hub.sqlite'));
-  const jobs = { 'linkedin-draft': { run: handler ?? (async () => ({ summary: 'Test draft ready for review.', artifactPath: null })) } };
+  const jobs = { 'notion-projects': { run: handler ?? (async () => ({ summary: 'Test draft ready for review.', artifactPath: null })) } };
   const queue = createQueue({ store, jobs, retryDelayMs: 10 });
   let app;
   try {
@@ -77,7 +77,7 @@ test('server binds only to IPv4 loopback and refuses a non-loopback host option'
 
 test('snapshot is bounded, redacts artifact paths, and sends private same-origin headers', async () => {
   await withServer(async ({ baseUrl, app, store }) => {
-    const run = store.createRun({ runId: 'snapshot-run', jobId: 'linkedin-draft', date: '2026-10-14' }).run;
+    const run = store.createRun({ runId: 'snapshot-run', jobId: 'notion-projects', date: '2026-10-14' }).run;
     store.setRunState(run.runId, 'succeeded', 'Draft ready for review.');
     for (let index = 0; index < 260; index++) {
       store.addEvent({ runId: run.runId, jobId: run.jobId, state: 'succeeded', summary: `Event ${index}` });
@@ -118,7 +118,7 @@ test('serves only approved self-hosted font assets with the correct type', async
 
 test('launch accepts only empty input, uses the India date, and runs again on request', async () => {
   await withServer(async ({ baseUrl, store }) => {
-    const first = await fetch(`${baseUrl}/api/jobs/linkedin-draft`, { method: 'POST' });
+    const first = await fetch(`${baseUrl}/api/jobs/notion-projects`, { method: 'POST' });
     const accepted = await first.json();
     assert.equal(first.status, 202);
     assert.match(accepted.runId, /^[0-9a-f-]{36}$/i);
@@ -126,17 +126,17 @@ test('launch accepts only empty input, uses the India date, and runs again on re
     assert.equal(store.getSnapshot().runs.find((run) => run.runId === accepted.runId).date, localDate());
 
     // Run now again the same day starts the same run over, keeping one run per day.
-    const again = await fetch(`${baseUrl}/api/jobs/linkedin-draft`, {
+    const again = await fetch(`${baseUrl}/api/jobs/notion-projects`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
     });
     assert.equal(again.status, 202);
     assert.equal((await again.json()).runId, accepted.runId);
-    const whileQueued = await fetch(`${baseUrl}/api/jobs/linkedin-draft`, { method: 'POST' });
+    const whileQueued = await fetch(`${baseUrl}/api/jobs/notion-projects`, { method: 'POST' });
     if (whileQueued.status === 409) assert.equal((await whileQueued.json()).error.code, 'DUPLICATE_RUN');
     const rerun = await waitForRun(store, accepted.runId, (run) => run?.state === 'succeeded' && run.attempts >= 2);
     assert.ok(rerun.attempts >= 2);
 
-    const forgedDate = await fetch(`${baseUrl}/api/jobs/linkedin-draft`, {
+    const forgedDate = await fetch(`${baseUrl}/api/jobs/notion-projects`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"date":"2000-01-01"}',
     });
     assert.equal(forgedDate.status, 400);
@@ -145,17 +145,17 @@ test('launch accepts only empty input, uses the India date, and runs again on re
 
 test('launch bounds bodies and rejects malformed or non-JSON payloads', async () => {
   await withServer(async ({ baseUrl }) => {
-    const malformed = await fetch(`${baseUrl}/api/jobs/linkedin-draft`, {
+    const malformed = await fetch(`${baseUrl}/api/jobs/notion-projects`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{',
     });
     assert.equal(malformed.status, 400);
 
-    const wrongType = await fetch(`${baseUrl}/api/jobs/linkedin-draft`, {
+    const wrongType = await fetch(`${baseUrl}/api/jobs/notion-projects`, {
       method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}',
     });
     assert.equal(wrongType.status, 415);
 
-    const oversized = await fetch(`${baseUrl}/api/jobs/linkedin-draft`, {
+    const oversized = await fetch(`${baseUrl}/api/jobs/notion-projects`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ x: 'x'.repeat(2048) }),
     });
     assert.equal(oversized.status, 413);
@@ -179,7 +179,7 @@ test('stop only accepts an active run and distinguishes unknown from non-active 
     signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true });
   });
   await withServer(async ({ baseUrl, store }) => {
-    const response = await fetch(`${baseUrl}/api/jobs/linkedin-draft`, { method: 'POST' });
+    const response = await fetch(`${baseUrl}/api/jobs/notion-projects`, { method: 'POST' });
     const { runId } = await response.json();
     await waitForRun(store, runId, (run) => run?.state === 'running');
 
@@ -212,56 +212,12 @@ test('rejects foreign Host and Origin headers and does not serve private source 
   });
 });
 
-test('serves only a canonical database-known Markdown draft and rejects path escapes', async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'automation-hub-draft-api-'));
-  const draftsRoot = path.join(root, 'drafts');
-  const externalDir = path.join(root, 'external');
-  await mkdir(draftsRoot);
-  await mkdir(externalDir);
-  const runId = 'draft-preview-1';
-  const draftPath = path.join(draftsRoot, '2026-10-14-review.md');
-  await writeFile(draftPath, 'Needs review — not published.');
-  const outsidePath = path.join(externalDir, 'secret.md');
-  await writeFile(outsidePath, 'private');
-  const record = { runId, jobId: 'linkedin-draft', date: '2026-10-14', state: 'succeeded', summary: 'Draft ready.' };
-  const saved = { runs: [record], events: [{ runId, jobId: record.jobId, state: 'succeeded', artifactPath: draftPath }] };
-  const store = { getSnapshot: () => saved };
-  const queue = {
-    snapshot: () => ({ paused: false, activeRun: null, queuedRuns: [], recentRuns: saved.runs, events: saved.events }),
-    enqueue() {}, pause() {}, resume() {}, stop() { return false; },
-  };
-  const app = await createServer({ store, queue, port: 0, draftsRoot });
-  const baseUrl = `http://127.0.0.1:${app.address.port}`;
-  try {
-    const good = await fetch(`${baseUrl}/api/drafts/${runId}`);
-    assert.equal(good.status, 200);
-    assert.equal(good.headers.get('content-type'), 'text/markdown; charset=utf-8');
-    assert.equal(await good.text(), 'Needs review — not published.');
-
-    saved.events[0].artifactPath = outsidePath;
-    const outside = await fetch(`${baseUrl}/api/drafts/${runId}`);
-    assert.equal(outside.status, 404);
-    assert.equal((await outside.json()).error.code, 'NOT_FOUND');
-
-    await symlink(externalDir, path.join(draftsRoot, 'linked'), 'junction');
-    saved.events[0].artifactPath = path.join(draftsRoot, 'linked', 'secret.md');
-    const escaped = await fetch(`${baseUrl}/api/drafts/${runId}`);
-    assert.equal(escaped.status, 404);
-    const traversal = await fetch(`${baseUrl}/api/drafts/%2e%2e%5cpackage.json`);
-    assert.equal(traversal.status, 404);
-  } finally {
-    await app.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-
 test('lists automations and marks only registered jobs as active', async () => {
   await withServer(async ({ baseUrl }) => {
     const response = await fetch(`${baseUrl}/api/automations`);
     assert.equal(response.status, 200);
     const { automations } = await response.json();
-    assert.deepEqual(automations.filter((item) => item.status === 'active').map((item) => item.id), ['linkedin-draft', 'notion-projects', 'project-details', 'portfolio-sync', 'weekly-report', 'design-inspo']);
+    assert.deepEqual(automations.filter((item) => item.status === 'active').map((item) => item.id), ['notion-projects', 'project-details', 'portfolio-sync', 'weekly-report']);
     assert.equal((await fetch(`${baseUrl}/api/automations`, { method: 'POST' })).status, 405);
   });
 });
@@ -282,8 +238,3 @@ test('serves the web app manifest and icons so the hub can be installed as an ap
   });
 });
 
-test('LinkedIn error text is shown without HTML entities', async () => {
-  const { decodeEntities } = await import('../src/server.mjs');
-  assert.equal(decodeEntities('Scope &quot;openid&quot; is not authorized &amp; &#39;x&#39; &#x41;'), 'Scope "openid" is not authorized & \'x\' A');
-  assert.equal(decodeEntities('&bogus; stays'), '&bogus; stays');
-});

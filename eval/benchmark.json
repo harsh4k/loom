@@ -1,7 +1,0 @@
-{
-  "version": 2,
-  "about": "Isolated legacy and Node copy benchmarks with accepted history per arm, attempt traces, honest yield and constraint scores. Citation coverage is not semantic grounding; human copy review and separate media review are required.",
-  "topics": [],
-  "runsPerTopic": 1,
-  "humanRatings": ["Factual audit (pass/fail)", "Specificity (1-5)", "Original angle (1-5)", "Sounds like me (1-5)", "Would post as is (y/n)"]
-}
