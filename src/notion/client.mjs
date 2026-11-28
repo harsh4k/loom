@@ -7,6 +7,7 @@ import { getProfile, need } from '../profile.mjs';
 
 export const projectsDatabaseId = () => need(getProfile().notion.projectsDatabaseId, 'notion.projectsDatabaseId');
 export const reportPageId = () => need(getProfile().notion.reportPageId, 'notion.reportPageId');
+export const reelsDatabaseId = () => need(getProfile().reels.notionDatabaseId, 'reels.notionDatabaseId');
 const TEXT_LIMIT = 2000;
 
 export const plainText = (richText) => (Array.isArray(richText) ? richText.map((part) => part?.plain_text ?? part?.text?.content ?? '').join('') : '');
@@ -22,6 +23,8 @@ export function readPage(page) {
     'Tech Stack': plainText(props['Tech Stack']?.rich_text),
     Status: props.Status?.select?.name ?? null,
     Type: props.Type?.select?.name ?? null,
+    Hook: plainText(props.Hook?.rich_text),
+    Pillar: props.Pillar?.select?.name ?? null,
     // The page emoji, '' for an icon that isn't an emoji (an image or a Notion icon), null for none.
     icon: page?.icon ? (page.icon.type === 'emoji' ? page.icon.emoji : '') : null,
     hasPortfolioBox: Object.hasOwn(props, 'On portfolio'),
@@ -32,20 +35,21 @@ export function readPage(page) {
 
 // Turns plain values into Notion property objects. Only these fields can be written.
 export const WRITABLE_FIELDS = Object.freeze(['Name', 'GitHub URL', 'Description', 'Tech Stack', 'Status', 'Type', 'Portfolio ID']);
-export function toProperties(values) {
+export const REELS_WRITABLE_FIELDS = Object.freeze(['Name', 'Status', 'Hook', 'Pillar']);
+export function toProperties(values, allowedFields = WRITABLE_FIELDS) {
   const properties = {};
   for (const [field, value] of Object.entries(values)) {
-    if (!WRITABLE_FIELDS.includes(field)) throw new RangeError(`The hub may not write the ${field} field.`);
+    if (!allowedFields.includes(field)) throw new RangeError(`The hub may not write the ${field} field.`);
     const content = value === null || value === undefined ? '' : String(value).slice(0, TEXT_LIMIT);
     if (field === 'Name') properties.Name = { title: [{ type: 'text', text: { content } }] };
     else if (field === 'GitHub URL') properties[field] = { url: content || null };
-    else if (field === 'Status' || field === 'Type') properties[field] = { select: content ? { name: content } : null };
+    else if (field === 'Status' || field === 'Type' || field === 'Pillar') properties[field] = { select: content ? { name: content } : null };
     else properties[field] = { rich_text: content ? [{ type: 'text', text: { content } }] : [] };
   }
   return properties;
 }
 
-export function createNotion({ token, databaseId = projectsDatabaseId(), fetch: fetchImpl = fetch }) {
+export function createNotion({ token, databaseId = projectsDatabaseId(), writableFields = WRITABLE_FIELDS, fetch: fetchImpl = fetch }) {
   if (!token) throw new Error('Notion isn’t connected. Add your Notion key on the Accounts page.');
   const headers = { Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION };
   const api = createJsonClient({ service: 'Notion', base: 'https://api.notion.com/v1', headers, fetch: fetchImpl });
@@ -66,8 +70,10 @@ export function createNotion({ token, databaseId = projectsDatabaseId(), fetch: 
     throw new Error('The Projects database has more pages than the hub reads (2000).');
   }
 
-  async function createPage(values, { signal } = {}) {
-    const page = await createApi('POST', '/pages', { signal, body: { parent: { database_id: databaseId }, properties: toProperties(values) } });
+  async function createPage(values, { children, signal } = {}) {
+    const body = { parent: { database_id: databaseId }, properties: toProperties(values, writableFields) };
+    if (Array.isArray(children) && children.length) body.children = children.slice(0, 100);
+    const page = await createApi('POST', '/pages', { signal, body });
     return readPage(page);
   }
 
@@ -76,7 +82,7 @@ export function createNotion({ token, databaseId = projectsDatabaseId(), fetch: 
   }
 
   async function updatePage(pageId, values, { signal } = {}) {
-    return readPage(await api('PATCH', `/pages/${pageId}`, { signal, body: { properties: toProperties(values) } }));
+    return readPage(await api('PATCH', `/pages/${pageId}`, { signal, body: { properties: toProperties(values, writableFields) } }));
   }
 
   // Sets the page emoji, or removes it when emoji is empty.
@@ -90,11 +96,13 @@ export function createNotion({ token, databaseId = projectsDatabaseId(), fetch: 
     let cursor;
     for (let round = 0; round < 10; round++) {
       const body = await api('GET', `/blocks/${pageId}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`, { signal });
-      blocks.push(...(body?.results ?? []));
-      if (!body?.has_more || !body.next_cursor) break;
+      if (!Array.isArray(body?.results)) throw new Error('Notion sent an unexpected list of child blocks.');
+      blocks.push(...body.results);
+      if (!body.has_more) return blocks;
+      if (!body.next_cursor) throw new Error('Notion did not send a cursor for the next page of blocks.');
       cursor = body.next_cursor;
     }
-    return blocks;
+    throw new Error('The Notion page has more child blocks than the hub reads (1000).');
   }
 
   async function appendChildren(pageId, children, { signal } = {}) {

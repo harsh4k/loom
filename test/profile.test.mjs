@@ -18,6 +18,50 @@ test('an empty profile gets safe defaults and every automation reports what it n
   assert.throws(() => need('', 'github.user'), /Set github\.user in config\/profile\.json/);
 });
 
+test('cold mail and account contact links are normalized with safe defaults', () => {
+  assert.deepEqual(normalizeProfile().coldMail, {
+    account: '', area: '', perDay: 15, autoSend: false, contactUrl: '', followUpDays: [3, 7], signature: '',
+  });
+  const profile = normalizeProfile({
+    mail: { accounts: [
+      { address: 'studio@example.com', signature: ' My studio ', contactUrl: 'https://studio.example/contact' },
+      { address: 'other@example.com', contactUrl: 'http://studio.example' },
+    ] },
+    coldMail: {
+      account: ' STUDIO@EXAMPLE.COM ', area: ' Mumbai ', perDay: 99, autoSend: 'true',
+      contactUrl: 'https://Studio.Example/contact', followUpDays: [3, -1, 7, 1.5, 14, 21],
+    },
+  });
+  assert.deepEqual(profile.coldMail, {
+    account: 'studio@example.com', area: 'Mumbai', perDay: 50, autoSend: false,
+    contactUrl: 'https://studio.example/contact', followUpDays: [3, 7, 14], signature: 'My studio',
+  });
+  assert.equal(profile.mail.accounts[0].contactUrl, 'https://studio.example/contact');
+  assert.equal(profile.mail.accounts[1].contactUrl, '');
+  assert.equal(normalizeProfile({ coldMail: { contactUrl: 'https://user:password@example.com' } }).coldMail.contactUrl, '');
+  assert.equal(normalizeProfile({ coldMail: { signature: 'a'.repeat(501) } }).coldMail.signature.length, 500);
+});
+
+test('reels settings are normalized with safe defaults', () => {
+  assert.deepEqual(normalizeProfile().reels, {
+    pillars: [], voice: '', avoid: '', notionDatabaseId: '',
+  });
+  const profile = normalizeProfile({
+    reels: {
+      pillars: [' website before/after ', '', 42, 'design tips'],
+      voice: ' Direct Indian English. ',
+      avoid: ' Hype ',
+      notionDatabaseId: ' 99999999-8888-7777-6666-555555555555 ',
+    },
+  });
+  assert.deepEqual(profile.reels, {
+    pillars: ['website before/after', 'design tips'],
+    voice: 'Direct Indian English.',
+    avoid: 'Hype',
+    notionDatabaseId: '99999999-8888-7777-6666-555555555555',
+  });
+});
+
 test('schedules follow the profile time zone, daylight saving included', () => {
   const weekdays8 = { days: [1, 2, 3, 4, 5], time: '08:00' };
   // New York: 08:00 is 12:00 UTC in summer (EDT) and 13:00 UTC in winter (EST).

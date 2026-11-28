@@ -4,7 +4,9 @@ import path from 'node:path';
 import { createNotionProjectsJob } from './jobs/notion-projects.mjs';
 import { createPortfolioSyncJob } from './jobs/portfolio-sync.mjs';
 import { createProjectDetailsJob } from './jobs/project-details.mjs';
-import { createWeeklyReportJob } from './jobs/weekly-report.mjs';
+import { createProjectReviewJob } from './jobs/project-review.mjs';
+import { createReelIdeasJob } from './jobs/reel-ideas.mjs';
+import { createEngine } from './engine.mjs';
 import { createModel } from './model.mjs';
 import { findBrowser, runProcess } from './browser.mjs';
 import { AUTOMATIONS } from './automations.mjs';
@@ -57,16 +59,22 @@ export function createHubJobs({
     run: (command, args, options) => runProcess(spawn, command, args, options), workRoot: path.join(dataDir, 'portfolio-work'),
   };
   const portfolioSync = createPortfolioSyncJob({ connections: () => connections, openLedger: () => openLedger(path.join(dataDir, DATABASE)), fetch: fetchImpl, cards: portfolioCards });
-  const weeklyReport = createWeeklyReportJob({
+  const projectReview = createProjectReviewJob({
     connections: () => connections, openLedger: () => openLedger(path.join(dataDir, DATABASE)), fetch: fetchImpl,
+    engine: createEngine(),
     readRuns: () => { const store = openStore(path.join(dataDir, DATABASE)); try { return store.getSnapshot().runs; } finally { store.close(); } },
+  });
+  const reelIdeas = createReelIdeasJob({
+    connections: () => connections, openLedger: () => openLedger(path.join(dataDir, DATABASE)), fetch: fetchImpl,
+    engine: createEngine(),
   });
   const mail = createMailParts({ dataDir, database: DATABASE, fetch: fetchImpl, nameOf: (id) => AUTOMATIONS.find((item) => item.id === id)?.name ?? id });
   const siteList = openSiteList(path.join(dataDir, SITE_LIST_FILE));
   const siteChecks = createSiteChecksJob({ stateFile: path.join(dataDir, 'site-checks.json'), notify: createNotifier(), siteList, fetch: fetchImpl });
   const jobs = buildJobs({
     'notion-projects': notionProjects, 'project-details': projectDetails,
-    'portfolio-sync': portfolioSync, 'weekly-report': weeklyReport,
+    'portfolio-sync': portfolioSync, 'project-review': projectReview,
+    'reel-ideas': reelIdeas,
     ...mail.jobs,
     'site-checks': siteChecks,
     // Tests swap a job's handler here to drive the hub without touching Notion or GitHub.

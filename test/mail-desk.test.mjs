@@ -33,6 +33,8 @@ async function setup({ messages, sorting, replies, account = {}, wroteTo = [], r
   const dir = await mkdtemp(path.join(os.tmpdir(), 'loom-mail-desk-'));
   const dbPath = path.join(dir, 'hub.sqlite');
   const sent = [];
+  const systems = [];
+  const optOuts = new Set();
   const gmail = fakeGmail(messages, wroteTo);
   const senders = { email: async (item) => { sent.push(item); return { summary: `Sent to ${item.meta.to}.` }; } };
   const job = createMailDeskJob({
@@ -40,7 +42,10 @@ async function setup({ messages, sorting, replies, account = {}, wroteTo = [], r
     gmailFor: () => gmail,
     engine: {
       classify: async ({ prompt }) => sorting[/Subject: (Subject \w+)/.exec(prompt)[1].split(' ')[1]],
-      write: async ({ prompt }) => replies[/(m\d+)/.exec(prompt.match(/Body of m\d+/g).at(-1))[1]],
+      write: async ({ prompt, system }) => {
+        systems.push(system);
+        return replies[/(m\d+)/.exec(prompt.match(/Body of m\d+/g).at(-1))[1]];
+      },
     },
     openInbox: () => openInbox(dbPath),
     openLedger: () => openLedger(dbPath),
@@ -48,8 +53,10 @@ async function setup({ messages, sorting, replies, account = {}, wroteTo = [], r
     stateFile: path.join(dir, 'mail-state.json'),
     profile: () => ({ mail: { accounts: [{ address: ME, autoSend: true, knownContacts: ['anna@client.example'], voice: '', signature: '', ...account }], limits: { perDay: 30, perThread: 2 } } }),
     now: () => NOW,
+    recordOptOut: (address) => optOuts.add(address),
+    isOptedOut: (address) => optOuts.has(address),
   });
-  try { return await run({ job, sent, gmail, inbox: () => openInbox(dbPath), ledger: () => openLedger(dbPath) }); }
+  try { return await run({ job, sent, gmail, systems, optOuts, inbox: () => openInbox(dbPath), ledger: () => openLedger(dbPath) }); }
   finally { await rm(dir, { recursive: true, force: true }); }
 }
 
@@ -99,6 +106,42 @@ test('answers a known, verified client on its own and holds everything else for 
     assert.equal((await job.run(context)).summary, 'No new mail.', 'a second run touches nothing twice');
     assert.equal(sent.length, 1);
   } });
+});
+
+test('an opt-out stops the mail desk from drafting any further replies to that address', async () => {
+  await setup({
+    messages: [mail('m2', 'anna@client.example'), mail('m1', 'anna@client.example', { text: 'Body of m1. Please unsubscribe me.' })],
+    sorting: {
+      m1: { category: 'client', needsReply: true, urgent: false },
+      m2: { category: 'client', needsReply: true, urgent: false },
+    },
+    replies: {},
+    run: async ({ job, sent, inbox, optOuts, systems }) => {
+      await job.run(context);
+      const box = inbox();
+      try { assert.deepEqual(box.list(), []); } finally { box.close(); }
+      assert.deepEqual([...optOuts], ['anna@client.example']);
+      assert.deepEqual(systems, []);
+      assert.deepEqual(sent, []);
+    },
+  });
+});
+
+test('the configured contact form can appear in a verified automatic reply', async () => {
+  const contactUrl = 'https://studio.example/contact';
+  await setup({
+    messages: [mail('m1', 'anna@client.example')],
+    sorting: { m1: { category: 'client', needsReply: true, urgent: false } },
+    replies: { m1: ok(`Fill in the short form at ${contactUrl} to set up a 30-minute call.`) },
+    account: { contactUrl },
+    run: async ({ job, sent, systems }) => {
+      await job.run(context);
+      assert.equal(sent.length, 1);
+      assert.match(systems[0], /30-minute call/);
+      assert.ok(systems[0].includes(contactUrl));
+      assert.ok(sent[0].body.includes(contactUrl));
+    },
+  });
 });
 
 test('with automatic sending off, every reply waits in the Inbox', async () => {

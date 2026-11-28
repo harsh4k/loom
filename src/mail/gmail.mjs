@@ -64,9 +64,12 @@ function headerValue(value) {
   return /^[\x20-\x7e]*$/.test(flat) ? flat : `=?UTF-8?B?${Buffer.from(flat, 'utf8').toString('base64')}?=`;
 }
 
-// The raw reply Gmail sends: same thread, "Re:" subject, In-Reply-To and References set.
-export function replyMime({ from, to, original, body }) {
-  const subject = /^re:/i.test(original.subject.trim()) ? original.subject : `Re: ${original.subject}`;
+// The raw mail Gmail sends. With `original` it is a reply in that thread ("Re:" subject,
+// In-Reply-To and References set); without it, a new message with `subject`.
+export function replyMime({ from, to, original, body, subject: newSubject = '' }) {
+  const base = original?.subject ?? newSubject;
+  const subject = !original || /^re:/i.test(base.trim()) ? base : `Re: ${base}`;
+  original ??= {};
   const references = [original.references, original.messageId].filter(Boolean).join(' ').trim();
   const lines = [
     `From: ${headerValue(from)}`,
@@ -131,6 +134,11 @@ export function createGmail({ accessToken, fetch: fetchImpl = fetch }) {
       return ids;
     },
     addLabels: (id, labelIds, { signal } = {}) => call(`/messages/${encodeURIComponent(id)}/modify`, { method: 'POST', body: { addLabelIds: labelIds }, signal }),
+    // A new conversation; returns the ids so a follow-up can reply in the same thread.
+    async sendNew({ from, to, subject, body, signal }) {
+      const sent = await call('/messages/send', { method: 'POST', body: { raw: replyMime({ from, to, subject, body }) }, signal });
+      return { id: sent.id, threadId: sent.threadId };
+    },
     async sendReply({ from, to, original, body, signal }) {
       const sent = await call('/messages/send', { method: 'POST', body: { raw: replyMime({ from, to, original, body }), threadId: original.threadId }, signal });
       return { id: sent.id, threadId: sent.threadId };

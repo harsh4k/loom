@@ -19,6 +19,13 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const addresses = (value) => (Array.isArray(value) ? value : []).map((item) => text(item).toLowerCase()).filter((item) => EMAIL.test(item));
 const whole = (value, fallback, max) => (Number.isInteger(value) && value >= 0 ? Math.min(value, max) : fallback);
 
+function httpsUrl(value) {
+  try {
+    const url = new URL(text(value));
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
+
 // The Gmail accounts the mail jobs work on. Automatic sending is off unless set to exactly true,
 // and even then only reaches known, verified senders (src/mail/guards.mjs).
 function normalizeMail(raw) {
@@ -31,9 +38,24 @@ function normalizeMail(raw) {
       knownContacts: addresses(entry.knownContacts),
       voice: text(entry.voice).slice(0, 1000),
       signature: text(entry.signature).slice(0, 500),
+      contactUrl: httpsUrl(entry.contactUrl),
     }));
   const limits = mail.limits && typeof mail.limits === 'object' ? mail.limits : {};
   return { accounts, limits: { perDay: whole(limits.perDay, 30, 200), perThread: whole(limits.perThread, 2, 10) } };
+}
+
+function normalizeColdMail(raw, accounts) {
+  const account = addresses([raw?.account])[0] ?? '';
+  const days = Array.isArray(raw?.followUpDays) ? raw.followUpDays : [3, 7];
+  return {
+    account,
+    area: text(raw?.area).slice(0, 120),
+    perDay: whole(raw?.perDay, 15, 50),
+    autoSend: raw?.autoSend === true,
+    contactUrl: httpsUrl(raw?.contactUrl),
+    followUpDays: days.filter((day) => Number.isSafeInteger(day) && day >= 0).slice(0, 3),
+    signature: text(raw?.signature).slice(0, 500) || accounts.find((entry) => entry.address === account)?.signature || '',
+  };
 }
 
 // The client sites the daily check watches: http(s) addresses only, each with a display name.
@@ -50,6 +72,20 @@ function normalizeSites(raw) {
   return { sites, warnDays: whole(section.warnDays, 14, 90) };
 }
 
+function normalizeReels(raw) {
+  const reels = raw && typeof raw === 'object' ? raw : {};
+  const pillars = (Array.isArray(reels.pillars) ? reels.pillars : [])
+    .map((item) => text(item).slice(0, 120))
+    .filter(Boolean)
+    .slice(0, 20);
+  return {
+    pillars,
+    voice: text(reels.voice).slice(0, 1000),
+    avoid: text(reels.avoid).slice(0, 1000),
+    notionDatabaseId: text(reels.notionDatabaseId),
+  };
+}
+
 // Fills in defaults, so callers never have to check for missing sections.
 export function normalizeProfile(raw = {}) {
   const source = raw && typeof raw === 'object' ? raw : {};
@@ -57,6 +93,7 @@ export function normalizeProfile(raw = {}) {
   const notion = source.notion ?? {};
   const portfolio = source.portfolio ?? {};
   const linkedin = source.linkedin ?? {};
+  const mail = normalizeMail(source.mail);
   return {
     name: text(source.name),
     timeZone: validTimeZone(text(source.timeZone)) ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC',
@@ -68,8 +105,10 @@ export function normalizeProfile(raw = {}) {
     linkedin: { folder: text(linkedin.folder) || DEFAULT_LINKEDIN_FOLDER },
     // Where the Codex CLI lives when it isn't on PATH or in the Codex app; empty means look for it.
     engine: { codexPath: text(source.engine?.codexPath) },
-    mail: normalizeMail(source.mail),
+    mail,
+    coldMail: normalizeColdMail(source.coldMail, mail.accounts),
     siteChecks: normalizeSites(source.siteChecks),
+    reels: normalizeReels(source.reels),
   };
 }
 

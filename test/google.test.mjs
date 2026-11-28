@@ -125,6 +125,14 @@ test('builds a threaded reply that can’t smuggle extra headers', () => {
   assert.doesNotMatch(again, /In-Reply-To/);
 });
 
+test('builds a new email without reply headers', () => {
+  const text = Buffer.from(replyMime({
+    from: 'studio@example.com', to: 'hello@client.example', subject: 'Introduction', body: 'Hello there.',
+  }), 'base64url').toString('utf8');
+  assert.match(text, /^From: studio@example\.com\r\nTo: hello@client\.example\r\nSubject: Introduction\r\n/);
+  assert.doesNotMatch(text, /\r\n(?:In-Reply-To|References):/);
+});
+
 test('sign-in routes: client form, connect, Google’s callback and disconnect', async () => {
   const { createServer } = await import('../src/server.mjs');
   const { createQueue } = await import('../src/queue.mjs');

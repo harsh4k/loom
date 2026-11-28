@@ -8,6 +8,13 @@
 
 const NO_REPLY = /^(?:no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounce[s]?|notifications?|alerts?)(?:[+._-].*)?@/i;
 const BULK_PRECEDENCE = /^(?:bulk|list|junk|auto_reply)$/i;
+export const OPT_OUT = /\b(unsubscribe|stop|remove me|not interested|no thanks|don['’]?t (?:email|mail|contact)|do not (?:email|mail|contact))\b/i;
+
+export function askedToStop(message) {
+  const start = String(message.text ?? '').slice(0, 600);
+  const reply = start.split(/^\s*(?:>|On .+ wrote:\s*$|-+\s*Original Message\s*-+)/im, 1)[0];
+  return OPT_OUT.test(reply);
+}
 
 const domainOf = (address) => String(address ?? '').toLowerCase().split('@')[1] ?? '';
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
@@ -22,6 +29,7 @@ export function skipReason(message, { me }) {
   if (h.autoSubmitted && !/^no$/i.test(h.autoSubmitted.trim())) return 'it was sent automatically';
   if (h.listId || h.listUnsubscribe) return 'it comes from a mailing list';
   if (h.precedence && BULK_PRECEDENCE.test(h.precedence.trim())) return 'it is bulk mail';
+  if (askedToStop(message)) return 'they asked not to be emailed';
   return null;
 }
 

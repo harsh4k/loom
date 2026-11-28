@@ -22,13 +22,23 @@
           "client@example.com"
         ],
         "voice": "Warm, short, first names.",
-        "signature": "— Your Name, Your Studio"
+        "signature": "— Your Name, Your Studio",
+        "contactUrl": "https://studio.example/contact"
       }
     ],
     "limits": {
       "perDay": 30,
       "perThread": 2
     }
+  },
+  "coldMail": {
+    "account": "studio@example.com",
+    "area": "Your city",
+    "perDay": 15,
+    "autoSend": false,
+    "contactUrl": "https://studio.example/contact",
+    "followUpDays": [3, 7],
+    "signature": ""
   },
   "siteChecks": {
     "sites": [
@@ -38,5 +48,15 @@
       }
     ],
     "warnDays": 14
+  },
+  "reels": {
+    "pillars": [
+      "website before/after",
+      "AI call assistant demo",
+      "design tips"
+    ],
+    "voice": "Direct, practical, conversational Indian English.",
+    "avoid": "Hype, fake client metrics, trending audio claims.",
+    "notionDatabaseId": "the id of your Notion Reels database"
   }
 }

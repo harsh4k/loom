@@ -2,7 +2,7 @@
 
 A local automation hub with its own desktop app. It keeps a Notion projects database in step
 with your GitHub repos, writes project summaries, syncs your portfolio site and sends you a
-weekly report. Everything runs on your own Windows PC with Ollama
+weekly project review. Everything runs on your own Windows PC with Ollama
 (`qwen3.5:9b-q4_K_M`); nothing calls a paid API.
 
 ## Set up
@@ -28,9 +28,10 @@ Codex CLI, signed in with your ChatGPT plan: the Codex desktop app includes it, 
    | --- | --- |
    | `name` | Your name, for jobs that write in your voice |
    | `timeZone` | Every schedule, e.g. `Europe/London`. Leave it out to use the PC's time zone. |
-   | `github.user` | Notion projects, Project details, Weekly report |
+   | `github.user` | Notion projects, Project details, Project review |
    | `notion.projectsDatabaseId` | Notion projects, Project details, Portfolio sync (the id in the database's URL) |
-   | `notion.reportPageId` | Weekly report (the page the report goes under) |
+   | `notion.reportPageId` | Project review (the page the review goes under) |
+   | `reels.notionDatabaseId` | Reel ideas (your Notion Reels database id; optional `reels.pillars`, `reels.voice`, `reels.avoid`) |
    | `portfolio.repo`, `portfolio.file`, `portfolio.imagesDir` | Portfolio sync |
 
 3. Start the hub and add your keys on the **Accounts** page (Notion, GitHub):
@@ -176,6 +177,31 @@ page shows everything still wrong. Results are kept in `data\site-checks.json`.
 "siteChecks": { "sites": [{ "url": "https://client-site.example", "name": "Client name" }], "warnDays": 14 }
 ```
 
+## Cold mail
+
+**Cold mail** runs Monday to Saturday at 10:30 AM in your profile's time zone. It looks up
+businesses with public contact details and no website listed in OpenStreetMap. OpenStreetMap
+is free and coverage is thin. One Mumbai lookup found about 46 businesses with an email and
+no website listed. Businesses with a phone number only go in `data\call-list.csv`.
+
+Codex writes the first email using the business name, type and area. Follow-ups use fixed text
+and stop after a reply or bounce. Each email ends with your signature, your contact form link
+and a request to reply “stop” to opt out. Loom remembers opt-outs for future mail.
+
+Set `coldMail` in your private profile. Connect the Gmail account on the Accounts page first.
+
+| Setting | What it controls |
+| --- | --- |
+| `account`, `area` | Sending Gmail address and the OpenStreetMap city name, both required. |
+| `perDay` | Daily cap shared by introductions and follow-ups. Default 15, maximum 50. |
+| `autoSend` | Defaults to `false`, which holds drafts in the Inbox. With `true`, drafts that pass the checks go out through the Inbox automatically. |
+| `contactUrl` | HTTPS form link to arrange a 30-minute call. Set this on `mail.accounts` too if the mail desk should use it in replies. |
+| `followUpDays` | Days after the previous email. Default `[3, 7]`, up to three gaps. Use `[]` to turn off follow-ups. |
+| `signature` | Up to 500 characters. An empty value uses the matching mail account's signature. |
+
+Sending more than about 20 cold emails a day from the studio's Gmail risks spam complaints
+and can hurt future delivery from that address.
+
 ## Notion projects
 
 Every Monday at 9:00 AM the hub reads your GitHub repos (`github.user`, forks and the profile repo
@@ -243,23 +269,19 @@ site as it does for any push.
 It needs a GitHub key: a fine-grained token at https://github.com/settings/personal-access-tokens
 with access to your portfolio repo only and **Contents: Read and write**, pasted on the Accounts page.
 
-## Weekly report
+## Project review
 
-Every Sunday at 7:00 PM the hub writes one page in Notion under `notion.reportPageId`: anything that needs
-your attention (failed runs, keys that stopped working), what each automation did that week,
-every change it made outside your PC, and READMEs that look out of date (code pushed in the last
-90 days while README.md hasn't changed for 90 days or more). It writes one page per week and
-never edits it afterwards.
+Every Sunday at 7:00 PM in your profile's time zone, Loom writes one Notion page under `notion.reportPageId`. It reviews up to 12 repos owned by `github.user` pushed in the last 30 days (commits, open issues/PRs, latest GitHub Actions result, 30+ day stale branches, and READMEs 90+ days behind the last push). Codex writes an overview and up to three next steps per repo; if the answer cannot be used, Loom writes GitHub facts and **Loom activity** only. Same-week duplicates are skipped and page creation is recorded on the Changes page.
+
+## Reel ideas
+
+Every Monday at 9:00 AM in your profile's time zone, Loom asks Codex for five 20–40 second Instagram Reel ideas and scripts in Indian English, validates the output locally, and adds each new idea as a Notion page in `reels.notionDatabaseId` with `Status` set to `Idea`. This is a draft pipeline only: it never posts to Instagram, calls the Instagram Graph API, or scrapes Instagram.
+
+Create a Notion database with properties **Name** (title), **Status** (select: `Idea`, `Scripted`, `Filmed`, `Posted`), **Hook** (text), and **Pillar** (select), share it with your Notion integration, and set `reels.notionDatabaseId` (plus optional `pillars`, `voice`, and `avoid`) in `config/profile.json`. Each page stores the script, caption, and hashtags in the body; ideas whose normalized first six hook words already appear in the database or earlier in the same batch are skipped, and every page creation is logged on the Changes page.
 
 ## Data
 
-- Run history, activity and the change log: `data\hub.sqlite`, readable only by your Windows user.
-- Activity events older than 90 days are pruned. Run history and the change log are kept.
-- Inbox items (the full text of drafted emails and posts, and who they go to) are stored in `data\hub.sqlite`, so they are also in its daily backups. Both stay on this PC, readable only by your Windows user.
-- The Google OAuth client and Gmail sign-ins: `data\google.json`; which messages the mail desk has handled and its daily counts: `data\mail-state.json`. Both are readable only by your Windows user and are not copied into backups. Disconnecting an account on the Accounts page also revokes it at Google.
-- A backup of the database and the small ledgers goes to `data\backup\hub-<date>` once a day; the last 14 are kept. Keys are not copied into backups.
-- Which repo version each project's details were written from: `data\project-details.json`.
-- Notion and GitHub keys: `data\connections.json`; on/off switches: `data\hub-settings.json`. Both are readable only by your Windows user.
-- LinkedIn posting is retired. On a PC that used it, `data\linkedin.json` still holds the LinkedIn
-  sign-in (readable only by your Windows user) and `data\linkedin\drafts` the old drafts. Delete
-  them when you no longer want them, and remove the app at https://www.linkedin.com/developers/apps.
+- Run history, activity, change log and inbox items: `data\hub.sqlite` (90-day activity pruning; daily backups in `data\backup\hub-<date>`, keeping 14; keys excluded).
+- Google OAuth and mail desk state: `data\google.json` and `data\mail-state.json` (excluded from backups; disconnecting revokes access at Google).
+- Notion/GitHub keys, on/off switches and project details state: `data\connections.json`, `data\hub-settings.json` and `data\project-details.json`. All data files stay readable only by your Windows user.
+- Retired LinkedIn files (`data\linkedin.json`, `data\linkedin\drafts`) stay local until you delete them.

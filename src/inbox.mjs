@@ -70,6 +70,7 @@ export function openInbox(dbPath) {
     CREATE INDEX IF NOT EXISTS inbox_state ON inbox_items(state, id);
   `);
   const get = db.prepare('SELECT * FROM inbox_items WHERE id = ?');
+  const byKey = db.prepare('SELECT * FROM inbox_items WHERE dedupe_key = ?');
   const now = () => new Date().toISOString();
 
   // Moves an item from one state to the next only if it is still in the state expected, so two
@@ -93,7 +94,7 @@ export function openInbox(dbPath) {
     add({ jobId, runId, kind, key, title, meta = {}, body }) {
       const dedupe = `${line(jobId, 80)}:${line(key, 200)}`;
       if (!line(jobId, 80) || !line(kind, 40) || !line(key, 200)) throw new RangeError('An inbox item needs a job, a kind and a key.');
-      const existing = db.prepare('SELECT * FROM inbox_items WHERE dedupe_key = ?').get(dedupe);
+      const existing = byKey.get(dedupe);
       if (existing) return asItem(existing);
       const stamp = now();
       const result = db.prepare(`INSERT INTO inbox_items (job_id, run_id, kind, dedupe_key, title, meta_json, body, state, created_at, updated_at)
@@ -104,6 +105,7 @@ export function openInbox(dbPath) {
       return asItem(get.get(result.lastInsertRowid));
     },
     get: (id) => asItem(get.get(id)),
+    find: (jobId, key) => asItem(byKey.get(`${line(jobId, 80)}:${line(key, 200)}`)),
     // Waiting items first (oldest first), then the most recent decisions.
     list(limit = LIST_LIMIT) {
       const cap = Math.min(limit, LIST_LIMIT);

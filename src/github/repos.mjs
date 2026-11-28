@@ -1,6 +1,6 @@
 // Reads the profile's GitHub repos: the list, and on demand each repo's languages and manifest files,
 // which is what the tech stack is built from. Public repos need no key; a key adds private ones.
-import { createJsonClient } from '../http.mjs';
+import { createJsonClient, HttpStatusError } from '../http.mjs';
 import { getProfile, need } from '../profile.mjs';
 
 export const githubUser = () => need(getProfile().github.user, 'github.user');
@@ -17,16 +17,18 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
   if (token) headers.Authorization = `Bearer ${token}`;
   const api = createJsonClient({ service: 'GitHub', base: 'https://api.github.com', headers, fetch: fetchImpl });
 
-  async function listRepos({ signal } = {}) {
+  async function listRepos({ signal, includeForks = false, mostRecentlyPushed = false } = {}) {
     const repos = [];
     for (let page = 1; page <= 10; page++) {
-      const route = token ? `/user/repos?affiliation=owner&per_page=100&page=${page}` : `/users/${user}/repos?type=owner&per_page=100&page=${page}`;
+      const listing = token ? '/user/repos?affiliation=owner' : `/users/${user}/repos?type=owner`;
+      const order = mostRecentlyPushed ? '&sort=pushed&direction=desc' : '';
+      const route = `${listing}&per_page=100&page=${page}${order}`;
       const batch = await api('GET', route, { signal });
       if (!Array.isArray(batch)) throw new Error('GitHub sent an unexpected repo list.');
       repos.push(...batch);
       if (batch.length < 100) break;
     }
-    return repos.filter((repo) => !repo.fork).map((repo) => ({
+    return repos.filter((repo) => includeForks || !repo.fork).map((repo) => ({
       name: String(repo.name),
       fullName: String(repo.full_name),
       url: canonicalRepoUrl(repo.html_url),
@@ -36,6 +38,7 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
       archived: repo.archived === true,
       private: repo.private === true,
       pushedAt: repo.pushed_at ?? null,
+      defaultBranch: repo.default_branch ?? null,
     }));
   }
 
@@ -91,6 +94,89 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
     return Array.isArray(body) && body[0] ? (body[0].commit?.committer?.date ?? body[0].commit?.author?.date ?? null) : null;
   }
 
+  async function* reviewPages(route, query, signal) {
+    for (let page = 1; ; page++) {
+      const params = new URLSearchParams({ ...query, per_page: '100', page: String(page) });
+      const batch = await api('GET', `${route}?${params}`, { signal });
+      if (!Array.isArray(batch)) throw new Error('GitHub sent an unexpected activity list.');
+      yield batch;
+      if (batch.length < 100) return;
+    }
+  }
+
+  const emptyRepo = (error) => error instanceof HttpStatusError && error.status === 409;
+  const shortText = (value) => String(value ?? '').trim().slice(0, 240);
+
+  async function recentCommits(base, { since, until, signal }) {
+    const commits = { count: 0, messages: [] };
+    try {
+      for await (const batch of reviewPages(`${base}/commits`, { since, until }, signal)) {
+        commits.count += batch.length;
+        for (const item of batch) {
+          if (commits.messages.length === 5) break;
+          const message = shortText(item.commit?.message?.split('\n')[0]);
+          if (message) commits.messages.push(message);
+        }
+      }
+    } catch (error) {
+      if (!emptyRepo(error) || commits.count) throw error;
+    }
+    return commits;
+  }
+
+  async function openWork(base, signal) {
+    const issues = { count: 0, titles: [] };
+    const pullRequests = { count: 0, titles: [] };
+    for await (const batch of reviewPages(`${base}/issues`, { state: 'open' }, signal)) {
+      for (const item of batch) {
+        const group = item.pull_request ? pullRequests : issues;
+        group.count++;
+        if (group.titles.length < 5 && item.title) group.titles.push(shortText(item.title));
+      }
+    }
+    return { issues, pullRequests };
+  }
+
+  async function oldBranches(base, cutoff, signal) {
+    const names = [];
+    const tipDates = new Map();
+    for await (const batch of reviewPages(`${base}/branches`, {}, signal)) {
+      for (const { name, commit } of batch) {
+        const sha = commit.sha;
+        if (!tipDates.has(sha)) {
+          const tip = await api('GET', `${base}/git/commits/${encodeURIComponent(sha)}`, { signal });
+          tipDates.set(sha, Date.parse(tip.committer?.date));
+        }
+        if (tipDates.get(sha) <= cutoff) names.push(name);
+        if (names.length === 5) return names;
+      }
+    }
+    return names;
+  }
+
+  async function latestActionsConclusion(base, defaultBranch, signal) {
+    const query = new URLSearchParams({ branch: defaultBranch, per_page: '1' });
+    const result = await api('GET', `${base}/actions/runs?${query}`, { signal });
+    if (!Array.isArray(result?.workflow_runs)) throw new Error('GitHub sent an unexpected workflow run list.');
+    const conclusion = result.workflow_runs[0]?.conclusion;
+    return conclusion === 'success' || conclusion === 'failure' ? conclusion : 'none';
+  }
+
+  async function reviewActivity(repo, { since, until, branchCutoff, signal }) {
+    const base = `/repos/${repo.fullName}`;
+    const [commits, work, ci, staleBranches, readmeChangedAt] = await Promise.all([
+      recentCommits(base, { since, until, signal }),
+      openWork(base, signal),
+      latestActionsConclusion(base, repo.defaultBranch, signal),
+      oldBranches(base, branchCutoff, signal),
+      lastChanged(repo.fullName, 'README.md', { signal }).catch((error) => {
+        if (!emptyRepo(error)) throw error;
+        return null;
+      }),
+    ]);
+    return { commits, ...work, ci, staleBranches, readmeChangedAt };
+  }
+
   // A file's text and sha through the contents API (needs a key for writing, not for reading).
   async function getContent(fullName, filePath, { signal } = {}) {
     const body = await api('GET', `/repos/${fullName}/contents/${filePath}`, { signal, allow404: true });
@@ -114,5 +200,5 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
     return { sha: body?.content?.sha ?? null, commit: body?.commit?.sha ?? null, url: body?.commit?.html_url ?? null };
   }
 
-  return { listRepos, getRepo, languages, file, manifests, readme, commitMessages, lastChanged, getContent, listDirectory, putContent };
+  return { listRepos, getRepo, languages, file, manifests, readme, commitMessages, lastChanged, reviewActivity, getContent, listDirectory, putContent };
 }
