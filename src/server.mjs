@@ -6,6 +6,7 @@ import { AUTOMATIONS, missingSetup } from './automations.mjs';
 import { localDate } from './dates.mjs';
 import { handleGoogle } from './google-routes.mjs';
 import { handleInbox } from './inbox-routes.mjs';
+import { handleSites } from './sites-routes.mjs';
 import { getProfile } from './profile.mjs';
 
 const LOOPBACK = '127.0.0.1';
@@ -19,6 +20,7 @@ const PUBLIC_FILES = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/inbox.js', ['inbox.js', 'text/javascript; charset=utf-8']],
   ['/google.js', ['google.js', 'text/javascript; charset=utf-8']],
+  ['/sites.js', ['sites.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json; charset=utf-8']],
   ['/icon-192.png', ['icon-192.png', 'image/png']],
@@ -250,6 +252,19 @@ async function handle(req, res, { store, queue, port, hub }) {
   checkHost(req, port, pathname);
   if (hub && await handleHub(req, res, pathname, { hub, port })) return;
   if (hub?.google && await handleGoogle(req, res, url, { google: hub.google, port, http: { HttpError, send, sendJson, checkOrigin, jsonBody } })) return;
+  if (hub?.siteList && await handleSites(req, res, pathname, {
+    siteList: hub.siteList, port, http: { HttpError, sendJson, checkOrigin, jsonBody },
+    // Starts today's site check, or runs today's finished one again; throws when one is waiting or running.
+    checkNow: () => {
+      const date = localDate();
+      try { queue.enqueue('site-checks', date); } catch (error) {
+        if (error?.code !== 'ERR_DUPLICATE_RUN') throw error;
+        const existing = store.findRun('site-checks', date);
+        if (!existing || existing.state === 'queued' || existing.state === 'running') throw error;
+        queue.retry(existing.runId, { anyFinished: true });
+      }
+    },
+  })) return;
   if (hub?.inbox && await handleInbox(req, res, pathname, {
     inbox: hub.inbox, reviewer: hub.inboxReviewer, port, http: { HttpError, sendJson, checkOrigin, jsonBody, emptyBody },
   })) return;

@@ -28,6 +28,17 @@ export const AUTOMATIONS = Object.freeze([
     schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: '08:00', label: 'Every day at 8:00 AM' },
   },
   {
+    id: 'site-checks',
+    name: 'Client site checks',
+    app: 'web',
+    status: 'active',
+    description: 'Checks every client site each morning: is it up and fast, when its SSL certificate runs out, and whether the links on its home page work. You get a notice only when something newly goes wrong.',
+    schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: '09:00', label: 'Every day at 9:00 AM' },
+    // Off the schedule until a site is added on its page or in the profile (src/bootstrap.mjs).
+    needsSites: true,
+    timeLimitMs: 15 * 60 * 1000,
+  },
+  {
     id: 'notion-projects',
     name: 'Notion projects',
     app: 'notion',
@@ -66,18 +77,6 @@ export const AUTOMATIONS = Object.freeze([
     description: 'Writes one Notion page under your report page each Sunday: what ran, what failed, every change the hub made, and READMEs that look out of date.',
     schedule: { days: [0], time: '19:00', label: 'Sundays at 7:00 PM' },
     needs: ['github.user', 'notion.reportPageId'],
-  },
-  {
-    id: 'design-inspo',
-    name: 'Design inspiration',
-    app: 'linkedin',
-    // Paused with LinkedIn posting, which its library fed; kept until the reels studio decides
-    // whether it reuses it (docs/automation-hub-plan.md).
-    status: 'planned',
-    description: 'Studies new sites from public web-design galleries with Qwen and adds their palettes, motion ideas and poster ideas to the library Loom’s studio designs post videos from.',
-    schedule: { days: [6], time: '11:00', label: 'Saturdays at 11:00 AM' },
-    usesModel: true,
-    timeLimitMs: 30 * 60 * 1000,
   },
 ].map((item) => Object.freeze({ ...item })));
 

@@ -36,6 +36,20 @@ function normalizeMail(raw) {
   return { accounts, limits: { perDay: whole(limits.perDay, 30, 200), perThread: whole(limits.perThread, 2, 10) } };
 }
 
+// The client sites the daily check watches: http(s) addresses only, each with a display name.
+function normalizeSites(raw) {
+  const section = raw && typeof raw === 'object' ? raw : {};
+  const sites = [];
+  for (const entry of Array.isArray(section.sites) ? section.sites : []) {
+    const value = typeof entry === 'string' ? { url: entry } : entry;
+    let url;
+    try { url = new URL(text(value?.url)); } catch { continue; }
+    if (!/^https?:$/.test(url.protocol)) continue;
+    sites.push({ url: url.toString(), name: text(value?.name) || url.hostname });
+  }
+  return { sites, warnDays: whole(section.warnDays, 14, 90) };
+}
+
 // Fills in defaults, so callers never have to check for missing sections.
 export function normalizeProfile(raw = {}) {
   const source = raw && typeof raw === 'object' ? raw : {};
@@ -43,7 +57,6 @@ export function normalizeProfile(raw = {}) {
   const notion = source.notion ?? {};
   const portfolio = source.portfolio ?? {};
   const linkedin = source.linkedin ?? {};
-  const design = source.design ?? {};
   return {
     name: text(source.name),
     timeZone: validTimeZone(text(source.timeZone)) ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC',
@@ -53,11 +66,10 @@ export function normalizeProfile(raw = {}) {
     // LinkedIn posting is retired. Its folder stays the root the store accepts run artifacts
     // under, so past runs keep their validated paths.
     linkedin: { folder: text(linkedin.folder) || DEFAULT_LINKEDIN_FOLDER },
-    // The design-taste library Loom's art director draws on; empty means the default skill folder.
-    design: { tasteDir: text(design.tasteDir) },
     // Where the Codex CLI lives when it isn't on PATH or in the Codex app; empty means look for it.
     engine: { codexPath: text(source.engine?.codexPath) },
     mail: normalizeMail(source.mail),
+    siteChecks: normalizeSites(source.siteChecks),
   };
 }
 

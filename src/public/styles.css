@@ -351,6 +351,8 @@ a.button { text-decoration: none; }
 .gmail-accounts:empty { display: none; }
 .gmail-account { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-radius: var(--radius-s); background: var(--sand); }
 .gmail-address { font-weight: 600; overflow-wrap: anywhere; }
+.site-url { flex: 1; min-width: 0; font-size: 0.875rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.site-form { margin-bottom: 4px; }
 
 .state-dot { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--paper); }
 .state-dot::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: var(--ink-3); }

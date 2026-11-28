@@ -28,7 +28,8 @@ A Windows automation hub (Notion, GitHub, portfolio sync; mail, cold mail, proje
 - `src/cli.mjs run <job-id>` is the Task Scheduler entry point and records into the same store as the dashboard.
 - `test/store.test.mjs` covers persistence, validation, lease ownership, and recovery.
 - The store accepts run artifacts only under `drafts` inside `linkedin.folder` (default `data/linkedin`). The key keeps its old name so past runs stay valid.
-- `src/media/` (the poster and film studio) is kept only for `design-inspo`, which is `planned` until the reels work decides whether to reuse it.
+- `src/jobs/site-checks.mjs` checks `siteChecks.sites` daily (uptime, speed, certificate days from the TLS handshake, home-page links) and notifies only on problems that are new since `data/site-checks.json`.
+- `src/browser.mjs` finds a headless browser and runs outside programs with a time limit (portfolio cards use both). The LinkedIn poster and film studio (`src/media/`, `media/`, HyperFrames) and Design inspiration were removed on 2026-11-29.
 
 ## Boundaries
 

@@ -97,7 +97,7 @@ function appIcon(app, large = false) {
 }
 
 // Each automation keeps one pastel, so its card and its detail page match.
-const TONES = { 'mail-desk': 'blue', 'daily-brief': 'lilac', 'notion-projects': 'yellow', 'project-details': 'pink', 'portfolio-sync': 'green', 'weekly-report': 'lilac' };
+const TONES = { 'mail-desk': 'blue', 'site-checks': 'green', 'daily-brief': 'lilac', 'notion-projects': 'yellow', 'project-details': 'pink', 'portfolio-sync': 'green', 'weekly-report': 'lilac' };
 const TONE_CYCLE = ['yellow', 'pink', 'green', 'blue', 'lilac'];
 function toneOf(automation, index = 0) { return TONES[automation.id] ?? TONE_CYCLE[index % TONE_CYCLE.length]; }
 const hourFormat = formatter({ hour: 'numeric', hourCycle: 'h23' });
@@ -327,6 +327,8 @@ function renderDetail() {
   toggle.disabled = Boolean(actionInFlight) || !automation.schedule;
   toggle.hidden = !automation.schedule;
   renderRuns(automation.id);
+  // sites.js loads after this file and owns the Sites panel on the site checks page.
+  if (typeof renderSites === 'function') renderSites();
 }
 
 function renderRuns(jobId) {

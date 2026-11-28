@@ -19,7 +19,6 @@ Codex CLI, signed in with your ChatGPT plan: the Codex desktop app includes it, 
    git clone https://github.com/<you>/loom.git
    cd loom
    copy config\profile.example.json config\profile.json
-   copy config\projects.example.json config\projects.json
    ```
 
 2. Fill in `config\profile.json`. Only the parts for the automations you want are needed; an
@@ -158,6 +157,24 @@ sent in the last day, and any automation that failed.
 While the consent screen is in **Testing**, Google ends the sign-in after 7 days and the Accounts
 page asks you to connect again. To stop that, switch the consent screen to **In production**
 (it stays unverified, which is fine for your own account).
+
+## Client site checks
+
+Open **Client site checks** in Loom, paste a web address under **Sites** and click **Add and check
+now**: the site is checked straight away, then every day at 9:00 AM. (Sites can also be listed
+under `siteChecks.sites` in `config/profile.json`; ones added in Loom are kept in
+`data\site-list.json`.) Each check covers:
+
+- the home page answers, and within 5 seconds;
+- the SSL certificate is trusted and has more than `siteChecks.warnDays` days left (default 14);
+- the links on the home page to the same site still work (up to 40).
+
+A Windows notification appears only when a problem is new since the last check; the automation
+page shows everything still wrong. Results are kept in `data\site-checks.json`.
+
+```json
+"siteChecks": { "sites": [{ "url": "https://client-site.example", "name": "Client name" }], "warnDays": 14 }
+```
 
 ## Notion projects
 

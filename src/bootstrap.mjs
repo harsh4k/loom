@@ -4,14 +4,15 @@ import path from 'node:path';
 import { createNotionProjectsJob } from './jobs/notion-projects.mjs';
 import { createPortfolioSyncJob } from './jobs/portfolio-sync.mjs';
 import { createProjectDetailsJob } from './jobs/project-details.mjs';
-import { createDesignInspoJob } from './jobs/design-inspo.mjs';
 import { createWeeklyReportJob } from './jobs/weekly-report.mjs';
 import { createModel } from './model.mjs';
-import { findBrowser, runProcess } from './media/render.mjs';
+import { findBrowser, runProcess } from './browser.mjs';
 import { AUTOMATIONS } from './automations.mjs';
 import { backupIfDue, lastBackupAt } from './backup.mjs';
 import { createConnections } from './connections.mjs';
 import { createInboxReviewer, openInbox } from './inbox.mjs';
+import { createSiteChecksJob } from './jobs/site-checks.mjs';
+import { openSiteList } from './sites.mjs';
 import { createMailParts, GOOGLE_FILE, MAIL_STATE_FILE } from './mail/hub.mjs';
 import { getProfile } from './profile.mjs';
 import { openLedger } from './ledger.mjs';
@@ -35,6 +36,7 @@ const LINKEDIN_LEDGER_FILE = 'linkedin-posted.json';
 export const CONNECTIONS_FILE = 'connections.json';
 export const SETTINGS_FILE = 'hub-settings.json';
 export const PROJECT_DETAILS_FILE = 'project-details.json';
+export const SITE_LIST_FILE = 'site-list.json';
 const PRIVATE_FILES = [...SQLITE_FILES, LINKEDIN_ACCOUNT_FILE, LINKEDIN_LEDGER_FILE, CONNECTIONS_FILE, SETTINGS_FILE, GOOGLE_FILE, MAIL_STATE_FILE];
 
 // Every active automation's job, ready for the queue. The CLI and the hub both use this, so a
@@ -51,7 +53,7 @@ export function createHubJobs({
   });
   // New portfolio cards get a picture of the live site and words written by Qwen in the site's voice.
   const portfolioCards = {
-    askJson: createModel(), browserPath: findBrowser(), ffmpeg: process.env.HYPERFRAMES_FFMPEG_PATH || 'ffmpeg',
+    askJson: createModel(), browserPath: findBrowser(), ffmpeg: process.env.HUB_FFMPEG_PATH || 'ffmpeg',
     run: (command, args, options) => runProcess(spawn, command, args, options), workRoot: path.join(dataDir, 'portfolio-work'),
   };
   const portfolioSync = createPortfolioSyncJob({ connections: () => connections, openLedger: () => openLedger(path.join(dataDir, DATABASE)), fetch: fetchImpl, cards: portfolioCards });
@@ -59,17 +61,21 @@ export function createHubJobs({
     connections: () => connections, openLedger: () => openLedger(path.join(dataDir, DATABASE)), fetch: fetchImpl,
     readRuns: () => { const store = openStore(path.join(dataDir, DATABASE)); try { return store.getSnapshot().runs; } finally { store.close(); } },
   });
-  const designInspo = createDesignInspoJob({ askJson: createModel(), dataDir, fetch: fetchImpl });
   const mail = createMailParts({ dataDir, database: DATABASE, fetch: fetchImpl, nameOf: (id) => AUTOMATIONS.find((item) => item.id === id)?.name ?? id });
+  const siteList = openSiteList(path.join(dataDir, SITE_LIST_FILE));
+  const siteChecks = createSiteChecksJob({ stateFile: path.join(dataDir, 'site-checks.json'), notify: createNotifier(), siteList, fetch: fetchImpl });
   const jobs = buildJobs({
     'notion-projects': notionProjects, 'project-details': projectDetails,
-    'portfolio-sync': portfolioSync, 'weekly-report': weeklyReport, 'design-inspo': designInspo,
+    'portfolio-sync': portfolioSync, 'weekly-report': weeklyReport,
     ...mail.jobs,
+    'site-checks': siteChecks,
     // Tests swap a job's handler here to drive the hub without touching Notion or GitHub.
     ...handlers,
   }, { automations: AUTOMATIONS, ollama });
   return {
-    jobs, ollama, notionProjects, google: mail.google, isReady: mail.isReady,
+    jobs, ollama, notionProjects, google: mail.google, siteList,
+    isReady: (automation, profile) => mail.isReady(automation, profile)
+      && (!automation.needsSites || profile.siteChecks.sites.length + siteList.list().length > 0),
     // How each inbox item kind is sent once approved. Posting jobs add theirs here.
     senders: { ...mail.senders },
     undo: { 'notion-page': notionProjects.undo, 'notion-section': projectDetails.undo, 'portfolio-file': portfolioSync.undo },
@@ -139,7 +145,7 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
   inbox.recoverInterrupted();
   const settings = openSettings(path.join(DATA_DIR, SETTINGS_FILE));
   const connections = createConnections({ file: path.join(DATA_DIR, CONNECTIONS_FILE) });
-  const { jobs, ollama, undo, senders, google, isReady } = createHubJobs({ handlers, ollama: keeper, connections });
+  const { jobs, ollama, undo, senders, google, isReady, siteList } = createHubJobs({ handlers, ollama: keeper, connections });
   const inboxReviewer = createInboxReviewer({ inbox, senders });
   const backupDir = path.join(DATA_DIR, 'backup');
   let queue;
@@ -169,7 +175,7 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
     };
     app = await createServer({
       store, queue, host: '127.0.0.1', port,
-      hub: { jobIds: Object.keys(jobs), settings, connections, ledger, health, retries: scheduler.pendingRetries, undo, inbox, inboxReviewer, google },
+      hub: { jobIds: Object.keys(jobs), settings, connections, ledger, health, retries: scheduler.pendingRetries, undo, inbox, inboxReviewer, google, siteList },
     });
     queue.resume();
     if (schedule) scheduler.start();
