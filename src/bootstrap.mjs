@@ -6,6 +6,11 @@ import { createPortfolioSyncJob } from './jobs/portfolio-sync.mjs';
 import { createProjectDetailsJob } from './jobs/project-details.mjs';
 import { createProjectReviewJob } from './jobs/project-review.mjs';
 import { createReelIdeasJob } from './jobs/reel-ideas.mjs';
+import { createReelResearchJob } from './jobs/reel-research.mjs';
+import { createReelEditJob } from './jobs/reel-edit.mjs';
+import { createCommentRepliesJob } from './jobs/comment-replies.mjs';
+import { createSavedIdeasJob } from './jobs/saved-ideas.mjs';
+import { createInstagramSenders } from './instagram/senders.mjs';
 import { createEngine } from './engine.mjs';
 import { createModel } from './model.mjs';
 import { findBrowser, runProcess } from './browser.mjs';
@@ -41,9 +46,13 @@ export const PROJECT_DETAILS_FILE = 'project-details.json';
 export const SITE_LIST_FILE = 'site-list.json';
 export const SITE_CHECKS_FILE = 'site-checks.json';
 export const CALL_LIST_FILE = 'call-list.csv';
+export const REEL_RESEARCH_FILE = 'reel-research.json';
+export const COMMENTS_FILE = 'comment-replies.json';
+export const SAVED_IDEAS_FILE = 'saved-ideas.json';
 const PRIVATE_FILES = [
   ...SQLITE_FILES, LINKEDIN_ACCOUNT_FILE, LINKEDIN_LEDGER_FILE, CONNECTIONS_FILE,
   SETTINGS_FILE, PROJECT_DETAILS_FILE, SITE_LIST_FILE, SITE_CHECKS_FILE, CALL_LIST_FILE, GOOGLE_FILE, MAIL_STATE_FILE,
+  REEL_RESEARCH_FILE, COMMENTS_FILE, SAVED_IDEAS_FILE,
 ];
 
 // Every active automation's job, ready for the queue. The CLI and the hub both use this, so a
@@ -69,17 +78,28 @@ export function createHubJobs({
     engine: createEngine(),
     readRuns: () => { const store = openStore(path.join(dataDir, DATABASE)); try { return store.getSnapshot().runs; } finally { store.close(); } },
   });
+  const ledgerFor = () => openLedger(path.join(dataDir, DATABASE));
   const reelIdeas = createReelIdeasJob({
-    connections: () => connections, openLedger: () => openLedger(path.join(dataDir, DATABASE)), fetch: fetchImpl,
-    engine: createEngine(),
+    connections: () => connections, openLedger: ledgerFor, fetch: fetchImpl,
+    engine: createEngine(), researchFile: path.join(dataDir, REEL_RESEARCH_FILE),
   });
+  const reelResearch = createReelResearchJob({ connections: () => connections, openLedger: ledgerFor, engine: createEngine(), stateFile: path.join(dataDir, REEL_RESEARCH_FILE), fetch: fetchImpl });
+  const reelEdit = createReelEditJob({
+    openInbox: () => openInbox(path.join(dataDir, DATABASE)), profile: getProfile,
+    ffmpeg: process.env.HUB_FFMPEG_PATH || 'ffmpeg', ffprobe: process.env.HUB_FFPROBE_PATH || 'ffprobe',
+    run: (command, args, options) => runProcess(spawn, command, args, options),
+  });
+  const commentReplies = createCommentRepliesJob({ connections: () => connections, engine: createEngine(), openInbox: () => openInbox(path.join(dataDir, DATABASE)), stateFile: path.join(dataDir, COMMENTS_FILE), fetch: fetchImpl });
+  const savedIdeas = createSavedIdeasJob({ connections: () => connections, openLedger: ledgerFor, stateFile: path.join(dataDir, SAVED_IDEAS_FILE), fetch: fetchImpl });
+  const instagramSenders = createInstagramSenders({ connections: () => connections, openLedger: ledgerFor, fetch: fetchImpl });
   const mail = createMailParts({ dataDir, database: DATABASE, fetch: fetchImpl, nameOf: (id) => AUTOMATIONS.find((item) => item.id === id)?.name ?? id });
   const siteList = openSiteList(path.join(dataDir, SITE_LIST_FILE));
   const siteChecks = createSiteChecksJob({ stateFile: path.join(dataDir, 'site-checks.json'), notify: createNotifier(), siteList, fetch: fetchImpl });
   const jobs = buildJobs({
     'notion-projects': notionProjects, 'project-details': projectDetails,
     'portfolio-sync': portfolioSync, 'project-review': projectReview,
-    'reel-ideas': reelIdeas,
+    'reel-ideas': reelIdeas, 'reel-research': reelResearch, 'reel-edit': reelEdit,
+    'comment-replies': commentReplies, 'saved-ideas': savedIdeas,
     ...mail.jobs,
     'site-checks': siteChecks,
     // Tests swap a job's handler here to drive the hub without touching Notion or GitHub.
@@ -87,10 +107,12 @@ export function createHubJobs({
   }, { automations: AUTOMATIONS, ollama });
   return {
     jobs, ollama, notionProjects, google: mail.google, siteList,
-    isReady: (automation, profile) => mail.isReady(automation, profile)
+    isReady: (automation, profile) => (automation.needsConnection === 'instagram'
+      ? Boolean(connections.token('instagram'))
+      : mail.isReady(automation, profile))
       && (!automation.needsSites || profile.siteChecks.sites.length + siteList.list().length > 0),
     // How each inbox item kind is sent once approved. Posting jobs add theirs here.
-    senders: { ...mail.senders },
+    senders: { ...mail.senders, ...instagramSenders },
     undo: { 'notion-page': notionProjects.undo, 'notion-section': projectDetails.undo, 'portfolio-file': portfolioSync.undo },
   };
 }
@@ -172,7 +194,7 @@ export async function startHub({ port = Number(process.env.PORT) || 4173, handle
       automations: AUTOMATIONS, queue, store, settings, notify: createNotifier(),
       // Once a day: back up, then prune activity older than 90 days (run history is kept).
       backup: async () => {
-        const extra = [SETTINGS_FILE, PROJECT_DETAILS_FILE, SITE_LIST_FILE, MAIL_STATE_FILE].map((name) => path.join(DATA_DIR, name));
+        const extra = [SETTINGS_FILE, PROJECT_DETAILS_FILE, SITE_LIST_FILE, MAIL_STATE_FILE, COMMENTS_FILE, SAVED_IDEAS_FILE].map((name) => path.join(DATA_DIR, name));
         const made = await backupIfDue({ dbPath, dir: backupDir, extraFiles: extra });
         if (made) store.pruneEvents(new Date(Date.now() - 90 * 24 * 60 * 60 * 1000));
       },

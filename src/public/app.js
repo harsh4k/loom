@@ -114,7 +114,7 @@ function appIcon(app, large = false) {
 }
 
 // Each automation keeps one pastel, so its card and its detail page match.
-const TONES = { 'mail-desk': 'blue', 'site-checks': 'green', 'daily-brief': 'lilac', 'notion-projects': 'yellow', 'project-details': 'pink', 'portfolio-sync': 'green', 'project-review': 'lilac' };
+const TONES = { 'mail-desk': 'blue', 'site-checks': 'green', 'daily-brief': 'lilac', 'notion-projects': 'yellow', 'project-details': 'pink', 'portfolio-sync': 'green', 'project-review': 'lilac', 'reel-ideas': 'pink', 'reel-research': 'yellow', 'reel-edit': 'blue', 'comment-replies': 'green', 'saved-ideas': 'lilac' };
 const TONE_CYCLE = ['yellow', 'pink', 'green', 'blue', 'lilac'];
 function toneOf(automation, index = 0) { return TONES[automation.id] ?? TONE_CYCLE[index % TONE_CYCLE.length]; }
 const hourFormat = formatter({ hour: 'numeric', hourCycle: 'h23' });
@@ -322,7 +322,7 @@ function renderDetail() {
   fact(facts, 'Schedule', automation.schedule?.label ?? (isActive ? 'Manual only' : 'Not set up'));
   fact(facts, 'Next run', isActive && ready && next && automation.enabled !== false && !(automation.setupNeeded ?? []).length ? displayTime(next) : '—');
   if ((automation.setupNeeded ?? []).length) fact(facts, 'Needs setup', `Add ${automation.setupNeeded.join(', ')} to config/profile.json. It is picked up on the next run.`);
-  else if (isActive && !ready) fact(facts, 'Waiting on', automation.needsSites ? 'Add at least one site below to start daily checks.' : 'Connect your Gmail account on the Accounts page.');
+  else if (isActive && !ready) fact(facts, 'Waiting on', automation.needsSites ? 'Add at least one site below to start daily checks.' : `Connect your ${automation.needsConnection === 'instagram' ? 'Instagram' : 'Gmail'} account on the Accounts page.`);
   fact(facts, 'Last run', last ? `${displayTime(last.updatedAt || last.createdAt)} · ${STATE_LABELS[last.state] ?? last.state}` : '—');
   const usesAnyModel = Boolean(automation.usesModel || automation.modelLabel);
   fact(facts, usesAnyModel ? 'Model' : 'Runs on', usesAnyModel ? (automation.modelLabel ?? 'Qwen 3.5 9B on Ollama') : isActive ? 'This PC, no model needed' : '—');

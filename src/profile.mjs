@@ -87,7 +87,18 @@ function normalizeReels(raw) {
     voice: text(reels.voice).slice(0, 1000),
     avoid: text(reels.avoid).slice(0, 1000),
     notionDatabaseId: text(reels.notionDatabaseId),
+    // Folders must be absolute: footage per reel, the unzipped Instagram export, an optional music bed.
+    footageDir: absolute(reels.footageDir),
+    savedExportDir: absolute(reels.savedExportDir),
+    musicFile: absolute(reels.musicFile),
+    watchAccounts: [...new Set((Array.isArray(reels.watchAccounts) ? reels.watchAccounts : [])
+      .map((item) => text(item).replace(/^@+/, '')).filter((item) => /^[A-Za-z0-9._]{1,30}$/.test(item)))].slice(0, 10),
   };
+}
+
+function absolute(value) {
+  const folder = text(value);
+  return folder && path.isAbsolute(folder) ? path.normalize(folder) : '';
 }
 
 // Fills in defaults, so callers never have to check for missing sections.

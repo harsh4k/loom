@@ -1,3 +1,5 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { localDate } from '../dates.mjs';
 import { quoted } from '../mail/guards.mjs';
 import { createNotion, REELS_WRITABLE_FIELDS, reelsDatabaseId } from '../notion/client.mjs';
@@ -139,7 +141,7 @@ export function validateIdeas(answer) {
   });
 }
 
-function buildPrompt(reels, existingHooks) {
+function buildPrompt(reels, existingHooks, research = null) {
   const system = [
     `Write exactly 5 Instagram Reel ideas and filmable scripts for ${reels.studio || 'the studio'}${reels.handle ? ` (@${reels.handle})` : ''}, ${reels.about || 'a small web and AI studio'}.`,
     'Rules: each script runs 20-40 seconds; the first 2 seconds carry the hook; hook is at most 12 words; at most 8 hashtags per idea.',
@@ -155,6 +157,11 @@ function buildPrompt(reels, existingHooks) {
   if (existingHooks.length) {
     lines.push('Do not repeat or closely match these existing hooks:');
     lines.push(quoted('existing hooks', existingHooks.slice(0, 30).join('\n'), 4000));
+  }
+  if (research?.hooks?.length || research?.patterns?.length) {
+    lines.push('What worked lately on your reels and on accounts you watch (learn from the patterns; never copy a hook):');
+    const notes = [...(research.patterns ?? []).map((item) => `Pattern: ${item}`), ...(research.hooks ?? []).map((item) => `Hook: ${item}`)];
+    lines.push(quoted('reel research', notes.join('\n'), 3000));
   }
   lines.push('Return exactly 5 Reel ideas matching the JSON schema.');
   return { system, prompt: lines.join('\n\n') };
@@ -181,7 +188,30 @@ function ideaBlocks(idea) {
   ];
 }
 
-export function createReelIdeasJob({ connections, openLedger, fetch: fetchImpl = fetch, engine, now = () => new Date() }) {
+// The brief reel-research leaves behind, when it is under two weeks old.
+async function readResearch(file, at) {
+  if (!file) return null;
+  try {
+    const brief = JSON.parse(await readFile(file, 'utf8'));
+    return at - Date.parse(brief.at) < 14 * 86_400_000 ? brief : null;
+  } catch { return null; }
+}
+
+const slug = (text) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'reel';
+const writeOnce = (file, text) => writeFile(file, text, { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+
+// A folder per idea for its footage, holding the script reel-edit cuts to. Never overwrites one.
+export async function makeReelFolder(root, date, idea, pageId) {
+  const folder = path.join(root, `${date}-${slug(idea.hook)}`);
+  await mkdir(folder, { recursive: true });
+  const reel = { pageId, hook: idea.hook, script: idea.script, caption: idea.caption, hashtags: idea.hashtags.map(formatHashtag) };
+  await writeOnce(path.join(folder, 'reel.json'), `${JSON.stringify(reel, null, 2)}\n`);
+  const shots = idea.script.map((beat, index) => `${index + 1}. ${beat.seconds}  On screen: ${beat.onScreen}\n   Say: ${beat.voiceover}`).join('\n\n');
+  await writeOnce(path.join(folder, 'shot-list.txt'), `${idea.hook}\n\nFilm one clip per beat, name them 1.mp4, 2.mp4 and so on, and put them in this folder.\nLoom cuts the reel within 30 minutes and puts it in the Inbox for you to approve.\n\n${shots}\n`);
+  return folder;
+}
+
+export function createReelIdeasJob({ connections, openLedger, fetch: fetchImpl = fetch, engine, researchFile = null, now = () => new Date() }) {
   async function run({ runId, report = () => {}, signal } = {}) {
     const notionKey = connections().token('notion');
     if (!notionKey) return { summary: 'Skipped: Notion isn’t connected yet. Add your Notion key on the Accounts page.' };
@@ -197,7 +227,7 @@ export function createReelIdeasJob({ connections, openLedger, fetch: fetchImpl =
     const knownHooks = [...existingHooks];
 
     report('Writing 5 Reel ideas with Codex.');
-    const { system, prompt } = buildPrompt(reels, existingHooks);
+    const { system, prompt } = buildPrompt(reels, existingHooks, await readResearch(researchFile, at.getTime()));
     const rawAnswer = await engine.write({ system, prompt, schema: REEL_IDEAS_SCHEMA, signal });
     const ideas = validateIdeas(rawAnswer);
 
@@ -231,6 +261,7 @@ export function createReelIdeasJob({ connections, openLedger, fetch: fetchImpl =
           const page = await notion.createPage(properties, { children: ideaBlocks(idea), signal });
           ledger.applied(change.id, { after: { ...properties, pageId: page.id } });
           created++;
+          if (reels.footageDir) await makeReelFolder(reels.footageDir, date, idea, page.id);
         } catch (error) {
           ledger.failed(change.id, error.message);
           throw error;

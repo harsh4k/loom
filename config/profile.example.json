@@ -60,6 +60,10 @@
     ],
     "voice": "Direct, practical, conversational Indian English.",
     "avoid": "Hype, fake client metrics, trending audio claims.",
-    "notionDatabaseId": "the id of your Notion Reels database"
+    "notionDatabaseId": "the id of your Notion Reels database",
+    "footageDir": "X:\\Reels",
+    "musicFile": "",
+    "savedExportDir": "X:\\Instagram export",
+    "watchAccounts": ["an.account.you.learn.from"]
   }
 }

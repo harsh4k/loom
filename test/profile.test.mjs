@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import test from 'node:test';
 import { AUTOMATIONS, missingSetup } from '../src/automations.mjs';
 import { latestSlot } from '../src/scheduler.mjs';
@@ -45,7 +46,12 @@ test('cold mail and account contact links are normalized with safe defaults', ()
 test('reels settings are normalized with safe defaults', () => {
   assert.deepEqual(normalizeProfile().reels, {
     pillars: [], studio: '', handle: '', about: '', voice: '', avoid: '', notionDatabaseId: '',
+    footageDir: '', savedExportDir: '', musicFile: '', watchAccounts: [],
   });
+  const folders = normalizeProfile({ reels: { footageDir: 'relative/path', savedExportDir: 'X:/Export', watchAccounts: ['@good.one', 'bad handle!', 'good.one'] } }).reels;
+  assert.equal(folders.footageDir, '', 'a relative folder is ignored');
+  assert.equal(folders.savedExportDir, path.normalize('X:/Export'));
+  assert.deepEqual(folders.watchAccounts, ['good.one']);
   assert.equal(normalizeProfile({ reels: { handle: 'bad handle!' } }).reels.handle, '', 'a handle with spaces or symbols is dropped');
   const profile = normalizeProfile({
     reels: {
@@ -62,6 +68,7 @@ test('reels settings are normalized with safe defaults', () => {
     voice: 'Direct Indian English.',
     avoid: 'Hype',
     notionDatabaseId: '99999999-8888-7777-6666-555555555555',
+    footageDir: '', savedExportDir: '', musicFile: '', watchAccounts: [],
   });
 });
 

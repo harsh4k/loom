@@ -16,6 +16,15 @@ const PROVIDERS = {
     check: (token) => ({ url: 'https://api.github.com/user', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'automation-hub' } }),
     name: (body) => body?.login || 'GitHub',
   },
+  // A Facebook Login for Business token whose Page is linked to the Instagram account.
+  instagram: {
+    check: (token) => ({ url: 'https://graph.facebook.com/v23.0/me/accounts?fields=instagram_business_account{id,username}', headers: { Authorization: `OAuth ${token}` } }),
+    name: (body) => {
+      const linked = (body?.data ?? []).map((page) => page.instagram_business_account).find((item) => item?.username);
+      return linked ? `@${linked.username}` : 'Instagram (no linked account found)';
+    },
+    pattern: /^[A-Za-z0-9_\-.|]{40,600}$/,
+  },
 };
 export const PROVIDER_IDS = Object.freeze(Object.keys(PROVIDERS));
 
@@ -46,7 +55,7 @@ export function createConnections({ file, fetch: fetchImpl = fetch, now = () => 
   async function save(provider, rawToken) {
     const spec = known(provider);
     const token = String(rawToken ?? '').trim();
-    if (!TOKEN_PATTERN.test(token)) throw new RangeError('That doesn’t look like a valid key. Paste the whole key.');
+    if (!(spec.pattern ?? TOKEN_PATTERN).test(token)) throw new RangeError('That doesn’t look like a valid key. Paste the whole key.');
     const { url, headers } = spec.check(token);
     let response;
     try { response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(15_000) }); }

@@ -8,8 +8,8 @@ const INBOX_STATE_TEXT = {
   discarded: 'Discarded. Nothing was sent.',
   failed: 'Not sent',
 };
-const META_LABELS = { to: 'To', subject: 'Subject', account: 'From', why: 'Waiting because', platform: 'Platform', when: 'When' };
-const META_HIDDEN = new Set(['messageId']);
+const META_LABELS = { to: 'To', subject: 'Subject', account: 'From', why: 'Waiting because', platform: 'Platform', when: 'When', file: 'Video', hook: 'Hook', username: 'Comment by', comment: 'Comment', permalink: 'Post' };
+const META_HIDDEN = new Set(['messageId', 'leadId', 'step', 'folder', 'pageId', 'commentId', 'mediaId']);
 let inboxItems = [];
 let inboxLoaded = false;
 let inboxFailed = false;
