@@ -65,6 +65,7 @@ async function setup(t, { found = [lead(1)], autoSend = true, perDay = 15, days 
   const job = createColdMailJob({
     ...shared, openInbox: openBox, reviewerFor, callListFile: callList,
     findLeads: async () => { lookups++; return found; },
+    screen: () => async () => null,
     engine: { write: async () => { writes++; return write ?? { subject: 'A note for your café', body: 'Could fewer missed calls help your café?' }; } },
   });
   const inbox = openBox();
@@ -233,6 +234,7 @@ test('a retryable Overpass failure does not lock out the same day’s retry, and
     reviewerFor: (inbox) => createInboxReviewer({ inbox, senders: { 'cold-email': async () => ({ summary: 'Sent.' }) } }),
     callListFile: path.join(dir, 'call-list.csv'),
     profile: () => app.settings,
+    screen: () => async () => null,
   });
   await assert.rejects(retryJob.run(context), /Overpass 504/);
   failLookup = false;
@@ -269,4 +271,15 @@ test('one unreadable thread does not stop the run, and its reply check is not sk
   await app.run();
   assert.equal(app.getLead(lead(1).id).state, 'optout');
   assert.notEqual(watermark(), before);
+});
+
+test('a bounced lead with a phone number moves to the call list', async (t) => {
+  const app = await setup(t, { found: [lead(1, undefined, '+91 98765 43210')] });
+  await app.run();
+  app.reply(lead(1).id, 'mailer-daemon@googlemail.com', 'Address not found');
+  app.advance(3 * 86_400_000);
+  await app.run();
+  assert.equal(app.getLead(lead(1).id).state, 'call');
+  assert.equal(app.calls.length, 1, 'no follow-up to a dead address');
+  assert.match(await readFile(app.callList, 'utf8'), /"Business 1"/);
 });

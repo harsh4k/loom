@@ -235,3 +235,9 @@ test('page look: a placeholder intro is replaced, a hub-only body gets an intro 
   assert.equal(world.page.icon.emoji, '🐇');
   assert.equal(iconPrompts.length, 2);
 }));
+
+test('hyphenated and possessive words are grounded by their parts, invented ones are not', () => {
+  const source = 'Bunny OS is an AI tool. Built by Harsh Chauhan. It is powered by Rust.';
+  assert.deepEqual(ungrounded('Bunny-OS is an AI-powered tool from Chauhan’s studio.', source), []);
+  assert.deepEqual(ungrounded('An AI-powered Stripe-ready shop.', source), ['Stripe-ready']);
+});

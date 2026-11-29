@@ -59,12 +59,15 @@ export function ungrounded(text, sourceText) {
   for (const sentence of sentences) {
     const words = sentence.split(/\s+/).filter(Boolean);
     words.forEach((raw, index) => {
-      const word = raw.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9+#]+$/g, '');
+      const word = raw.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9+#]+$/g, '').replace(/['’]s$/i, '');
       if (!word) return;
       const named = /\d/.test(word) || (/[A-Z]/.test(word) && (index > 0 || /[A-Z].*[A-Z]|[a-z][A-Z]/.test(word)));
       if (!named || COMMON.has(word.toLowerCase())) return;
       const plain = tokenise(word).trim();
       if (!plain || hasToken(tokens, plain)) return;
+      // "AI-powered", "Bunny-OS": grounded when every part is (or is a common word).
+      const parts = plain.split(/\s+/);
+      if (parts.length > 1 && parts.every((part) => COMMON.has(part) || hasToken(tokens, part))) return;
       missing.push(word);
     });
   }

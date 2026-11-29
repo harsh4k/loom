@@ -4,6 +4,7 @@ import { localDate } from '../dates.mjs';
 import { getProfile } from '../profile.mjs';
 import { coldEmailProblem, footer, recordThreadResponse } from '../mail/cold-email.mjs';
 import { quoted } from '../mail/guards.mjs';
+import { createLeadScreen } from '../leads/screen.mjs';
 
 const EMAIL_SCHEMA = {
   type: 'object', properties: { subject: { type: 'string' }, body: { type: 'string' } },
@@ -29,7 +30,7 @@ function csv(rows) {
     `https://www.openstreetmap.org/${lead.id.replace('osm:', '')}`].map(cell).join(','))].join('\r\n');
 }
 
-export function createColdMailJob({ openLeads, findLeads, gmailFor, google, engine, openInbox, reviewerFor, callListFile, profile = getProfile, now = () => Date.now() }) {
+export function createColdMailJob({ openLeads, findLeads, gmailFor, google, engine, openInbox, reviewerFor, callListFile, profile = getProfile, now = () => Date.now(), screen = () => createLeadScreen() }) {
   async function firstEmail(lead, settings, signal) {
     const written = await engine.write({
       system: [
@@ -55,7 +56,7 @@ export function createColdMailJob({ openLeads, findLeads, gmailFor, google, engi
       try {
         const day = localDate(new Date(now()), timeZone);
         const gmail = gmailFor(settings.account);
-        const totals = { found: 0, replies: 0, sent: 0, waiting: 0, held: 0 };
+        const totals = { found: 0, replies: 0, sent: 0, waiting: 0, held: 0, screened: 0 };
         // Record the day only after Overpass answers, so a retryable mirror outage can be retried.
         if (leads.waitingFirst(Math.max(settings.perDay, 1)).length < Math.max(settings.perDay, 1) && leads.meta('lastFindDay') !== day) {
           context.report?.(`Looking up business contact details in ${settings.area}.`);
@@ -88,6 +89,7 @@ export function createColdMailJob({ openLeads, findLeads, gmailFor, google, engi
             }
             const state = recordThreadResponse(leads, lead, thread, settings.account);
             if (state === 'replied' || state === 'optout') totals.replies++;
+            if (state === 'bounced') totals.bounced = (totals.bounced ?? 0) + 1;
           }
           if (delta && !unread) leads.setMeta('lastReplyCheckMs', String(checkStart));
         } else if (typeof gmail.listInboundThreads === 'function' && !leads.meta('lastReplyCheckMs')) {
@@ -124,13 +126,23 @@ export function createColdMailJob({ openLeads, findLeads, gmailFor, google, engi
             if (outcome.item.state === 'sent') totals.sent++; else totals.held++;
           };
 
+          // Follow-ups get the same check: a lead emailed before the check existed may be
+          // a consulate, a dead domain or a business that already has a website.
+          const screenLead = screen();
           for (const lead of leads.dueFollowUp(now(), settings.followUpDays)) {
             if (room <= 0 || context.signal?.aborted) break;
-            if (!existing(lead, lead.step)) await stage(lead, lead.step, '', followUpText(lead, settings));
+            if (existing(lead, lead.step)) continue;
+            const verdict = await screenLead(lead);
+            if (verdict?.later) continue;
+            if (verdict) { leads.setState(lead.id, verdict.state, verdict.note); totals.screened++; continue; }
+            await stage(lead, lead.step, '', followUpText(lead, settings));
           }
           for (const lead of leads.waitingFirst(-1)) {
             if (room <= 0 || context.signal?.aborted) break;
             if (existing(lead, 0)) continue;
+            const verdict = await screenLead(lead);
+            if (verdict?.later) { context.report?.(`Skipped ${lead.name} for now: ${verdict.later}`); continue; }
+            if (verdict) { leads.setState(lead.id, verdict.state, verdict.note); totals.screened++; continue; }
             const { subject, body } = await firstEmail(lead, settings, context.signal);
             if (!subject || !body) { leads.setState(lead.id, 'done', 'The writer returned nothing usable.'); continue; }
             if (context.signal?.aborted) break;
@@ -147,6 +159,8 @@ export function createColdMailJob({ openLeads, findLeads, gmailFor, google, engi
         if (totals.waiting) parts.push(`${totals.waiting} waiting for you in the Inbox`);
         if (totals.held) parts.push(`${totals.held} held for a check`);
         if (totals.replies) parts.push(`${totals.replies} replied`);
+        if (totals.bounced) parts.push(`${totals.bounced} bounced`);
+        if (totals.screened) parts.push(`${totals.screened} skipped (bad address, already has a website, or not a business)`);
         parts.push(`${leads.waitingFirst(-1).length} still to email, ${calls.length} to call (data\\call-list.csv)`);
         return { summary: `${parts.join(', ')}.` };
       } finally { leads.close(); }

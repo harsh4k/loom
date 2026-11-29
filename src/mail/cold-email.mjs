@@ -23,7 +23,9 @@ export function recordThreadResponse(leads, lead, thread, account) {
     return 'optout';
   }
   if (incoming.some((message) => BOUNCER.test(message.from.email))) {
-    leads.setState(lead.id, 'bounced', 'The address bounced.');
+    // A wrong or missing mailbox: a lead with a phone number goes to the call list instead.
+    if (lead.phone) leads.setState(lead.id, 'call', 'The email bounced (wrong or missing address). Call instead.');
+    else leads.setState(lead.id, 'bounced', 'The email bounced (wrong or missing address).');
     return 'bounced';
   }
   if (incoming.length) {

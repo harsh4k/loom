@@ -40,6 +40,8 @@ export function toLead(element) {
   const phone = values(tags, PHONE_KEYS).flatMap((value) => value.split(/[;,]/)).map(text)
     .find((value) => /^[+\d(][\d\s().-]+$/.test(value) && value.replace(/\D/g, '').length >= 7) ?? '';
   if (!name || (!email && !phone) || !/^(node|way|relation)$/.test(element.type) || !Number.isSafeInteger(element.id)) return null;
+  // Embassies, consulates and government offices are not businesses.
+  if (/^(diplomatic|government|political_party|politician|religion|ngo)$/.test(text(tags.office)) || tags.diplomatic) return null;
   const kind = tags.shop ? `${text(tags.shop)} shop` : values(tags, ['amenity', 'office', 'craft', 'leisure'])[0] ?? 'business';
   const address = [tags['addr:housename'], tags['addr:street'], tags['addr:suburb'] ?? tags['addr:district']].filter(Boolean).join(', ');
   return {
