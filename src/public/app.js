@@ -478,6 +478,9 @@ async function loadHubState() {
     api('/api/health').then(jsonResponse).catch(() => null),
     api('/api/connections').then(jsonResponse).catch(() => null),
   ]);
+  // A window left open across a hub restart would keep running the old page code (missing new
+  // panels and icons), so it reloads once the hub reports a new start time.
+  if (nextHealth?.startedAt && health?.startedAt && nextHealth.startedAt !== health.startedAt) { location.reload(); return; }
   if (nextHealth) health = nextHealth;
   if (nextConnections) connections = nextConnections;
 }

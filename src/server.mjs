@@ -33,6 +33,7 @@ const PUBLIC_FILES = new Map([
   ['/fonts/open-sans.woff2', ['fonts/open-sans.woff2', 'font/woff2']],
   ['/fonts/open-sans-italic.woff2', ['fonts/open-sans-italic.woff2', 'font/woff2']],
 ]);
+const SERVER_STARTED_AT = new Date().toISOString();
 const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -235,7 +236,8 @@ async function handleHub(req, res, pathname, { hub, port }) {
   }
   if (pathname === '/api/health') {
     if (req.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');
-    sendJson(res, 200, await hub.health());
+    // startedAt lets an open dashboard notice a restarted hub and reload its own page code.
+    sendJson(res, 200, { ...(await hub.health()), startedAt: SERVER_STARTED_AT });
     return true;
   }
   return false;

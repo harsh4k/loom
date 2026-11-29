@@ -331,7 +331,9 @@ test('hub routes: switches, keys, change log and undo', async () => {
 
       const snapshot = await (await fetch(`${base}/api/snapshot`)).json();
       assert.deepEqual(snapshot.retries, [{ runId: 'r9', jobId: 'notion-projects', dueAt: '2026-10-20T03:00:00.000Z' }]);
-      assert.deepEqual(await (await fetch(`${base}/api/health`)).json(), { ollama: false, diskFreeBytes: 1, lastBackupAt: null });
+      const { startedAt, ...health } = await (await fetch(`${base}/api/health`)).json();
+      assert.deepEqual(health, { ollama: false, diskFreeBytes: 1, lastBackupAt: null });
+      assert.ok(!Number.isNaN(Date.parse(startedAt)), 'the hub reports when it started, so open pages reload after a restart');
       assert.equal((await post('/api/jobs/project-details')).status, 404, 'only registered jobs can be started');
     } finally {
       queue.destroy();
