@@ -14,7 +14,7 @@ waiting on the owner's answers at the end.
 | `notion-projects` (GitHub to Notion sync) | works, owner likes it | keep |
 | `project-details` (model-written Notion section) | works | keep, swap the writer engine |
 | `portfolio-sync` | works | keep |
-| `weekly-report` | works | keep, fold into the weekly project review |
+| `weekly-report` | removed 2026-11-29 | folded into `project-review` |
 | `linkedin-draft`, `linkedin-post` | output judged not good | **retire** |
 | `design-inspo` | depends on `src/media/` | decide (open question 6) |
 

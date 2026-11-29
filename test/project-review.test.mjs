@@ -223,3 +223,42 @@ test('degrades CI to none when a fine-grained GitHub token cannot read Actions r
   assert.match(result.summary, /1 repo \(facts only\)/);
   assert.match(blockLines(writes.at(-1).children).join('\n'), /no success or failure reported/);
 });
+
+test('a repo summary that names things the facts do not show is dropped, the rest is kept', async (t) => {
+  const { job, writes } = await fixture(t, { repos: [repo('atlas'), repo('boreal')], answer: {
+    repos: [
+      { name: 'atlas', summary: 'The latest workflow failed.', nextSteps: ['Fix the failing workflow.'] },
+      { name: 'boreal', summary: 'Boreal now has 500 users paying through Stripe.', nextSteps: ['Ship the Stripe dashboard.'] },
+    ],
+    overall: 'Atlas has 2000 customers.',
+  } });
+  await job.run();
+  const lines = blockLines(writes[0].children).join('\n');
+  assert.match(lines, /The latest workflow failed\./);
+  assert.doesNotMatch(lines, /Stripe|500 users|2000/);
+  assert.match(lines, /Overall: GitHub activity for 2 repos\./);
+  assert.deepEqual(writes[0].children.filter((block) => block.type === 'to_do').map(blockText), ['Fix the failing workflow.']);
+});
+
+test('GitHub calls stay at 6 in flight, and a repo with issues turned off still gets reviewed', async () => {
+  const { createGitHub } = await import('../src/github/repos.mjs');
+  let inFlight = 0;
+  let peak = 0;
+  const github = createGitHub({ token: KEY, user: 'example-dev', fetch: async (url) => {
+    inFlight++; peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight--;
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/issues')) return json({ message: 'Issues are disabled for this repo' }, 410);
+    if (pathname.endsWith('/branches')) return json(Array.from({ length: 30 }, (_, i) => ({ name: 'b' + i, commit: { sha: 's' + i } })));
+    if (pathname.includes('/git/commits/')) return json({ committer: { date: '2026-01-01T00:00:00Z' } });
+    if (pathname.endsWith('/actions/runs')) return json({ workflow_runs: [] });
+    return json([]);
+  } });
+  const results = await Promise.all(['a', 'b', 'c', 'd'].map((name) => github.reviewActivity(
+    { fullName: 'example-dev/' + name, defaultBranch: 'main' },
+    { since: '2026-10-11T00:00:00Z', until: NOW, branchCutoff: Date.parse('2026-09-18T00:00:00Z') },
+  )));
+  assert.ok(peak <= 6, `peak was ${peak}`);
+  assert.deepEqual(results[0].issues, { count: 0, titles: [] });
+});

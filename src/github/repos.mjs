@@ -15,7 +15,20 @@ export function canonicalRepoUrl(value) {
 export function createGitHub({ token = null, user = githubUser(), fetch: fetchImpl = fetch } = {}) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'loom-automation-hub', 'X-GitHub-Api-Version': '2022-11-28' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const api = createJsonClient({ service: 'GitHub', base: 'https://api.github.com', headers, fetch: fetchImpl });
+  const request = createJsonClient({ service: 'GitHub', base: 'https://api.github.com', headers, fetch: fetchImpl });
+  // GitHub's secondary rate limit punishes bursts, so at most 6 requests are in flight per client,
+  // however many repos and lookups run in parallel above this.
+  let active = 0;
+  const waiting = [];
+  async function api(...args) {
+    // A finishing request hands its slot straight to the next waiter, so the count never overshoots.
+    if (active >= 6) await new Promise((resolve) => waiting.push(resolve));
+    else active++;
+    try { return await request(...args); } finally {
+      const next = waiting.shift();
+      if (next) next(); else active--;
+    }
+  }
 
   async function listRepos({ signal, includeForks = false, mostRecentlyPushed = false } = {}) {
     const repos = [];
@@ -94,8 +107,9 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
     return Array.isArray(body) && body[0] ? (body[0].commit?.committer?.date ?? body[0].commit?.author?.date ?? null) : null;
   }
 
+  // At most 10 pages (1,000 items) per list, so one huge repo cannot stall the review.
   async function* reviewPages(route, query, signal) {
-    for (let page = 1; ; page++) {
+    for (let page = 1; page <= 10; page++) {
       const params = new URLSearchParams({ ...query, per_page: '100', page: String(page) });
       const batch = await api('GET', `${route}?${params}`, { signal });
       if (!Array.isArray(batch)) throw new Error('GitHub sent an unexpected activity list.');
@@ -104,7 +118,9 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
     }
   }
 
+  // 409: the repo has no commits yet. 410: the repo has issues turned off.
   const emptyRepo = (error) => error instanceof HttpStatusError && error.status === 409;
+  const featureOff = (error) => error instanceof HttpStatusError && error.status === 410;
   const shortText = (value) => String(value ?? '').trim().slice(0, 240);
 
   async function recentCommits(base, { since, until, signal }) {
@@ -127,12 +143,16 @@ export function createGitHub({ token = null, user = githubUser(), fetch: fetchIm
   async function openWork(base, signal) {
     const issues = { count: 0, titles: [] };
     const pullRequests = { count: 0, titles: [] };
-    for await (const batch of reviewPages(`${base}/issues`, { state: 'open' }, signal)) {
-      for (const item of batch) {
-        const group = item.pull_request ? pullRequests : issues;
-        group.count++;
-        if (group.titles.length < 5 && item.title) group.titles.push(shortText(item.title));
+    try {
+      for await (const batch of reviewPages(`${base}/issues`, { state: 'open' }, signal)) {
+        for (const item of batch) {
+          const group = item.pull_request ? pullRequests : issues;
+          group.count++;
+          if (group.titles.length < 5 && item.title) group.titles.push(shortText(item.title));
+        }
       }
+    } catch (error) {
+      if (!featureOff(error) || issues.count || pullRequests.count) throw error;
     }
     return { issues, pullRequests };
   }

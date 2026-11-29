@@ -83,15 +83,6 @@ export const AUTOMATIONS = Object.freeze([
     needs: ['notion.projectsDatabaseId', 'portfolio.repo', 'portfolio.file', 'portfolio.imagesDir'],
   },
   {
-    id: 'weekly-report',
-    name: 'Weekly report',
-    app: 'notion',
-    status: 'planned',
-    description: 'Writes one Notion page under your report page each Sunday: what ran, what failed, every change the hub made, and READMEs that look out of date.',
-    schedule: { days: [0], time: '19:00', label: 'Sundays at 7:00 PM' },
-    needs: ['github.user', 'notion.reportPageId'],
-  },
-  {
     id: 'project-review',
     name: 'Project review',
     app: 'notion',

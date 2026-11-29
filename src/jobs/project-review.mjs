@@ -1,6 +1,7 @@
 
 import { localDate, shiftedDay } from '../dates.mjs';
 import { createGitHub, githubUser } from '../github/repos.mjs';
+import { ungrounded } from '../details/check.mjs';
 import { quoted } from '../mail/guards.mjs';
 import { createNotion, reportPageId } from '../notion/client.mjs';
 import { getProfile } from '../profile.mjs';
@@ -41,6 +42,21 @@ function usableReview(answer, facts) {
     && repo.nextSteps.length <= 3 && repo.nextSteps.every(hasText));
 }
 
+// Words a review may use that are not in the facts themselves.
+const VOCABULARY = 'CI PR PRs GitHub Actions README issue issues pull request requests branch branches commit commits test tests docs';
+
+// Every name and number in the written text must come from the facts; text that fails is dropped
+// and that repo keeps only its GitHub facts.
+function groundedReview(answer, facts, report) {
+  const source = `${JSON.stringify(facts)} ${VOCABULARY}`;
+  const grounded = (text) => ungrounded(text, source).length === 0;
+  const repos = answer.repos.map((repo) => (grounded([repo.summary, ...repo.nextSteps].join('\n'))
+    ? repo : { name: repo.name, summary: '', nextSteps: [] }));
+  const dropped = repos.filter((repo) => !repo.summary).length;
+  if (dropped) report(`Dropped the written summary for ${dropped} repo${dropped === 1 ? '' : 's'}: it named things the GitHub facts don’t show.`);
+  return { overall: grounded(answer.overall) ? answer.overall : '', repos };
+}
+
 async function writeReview({ engine, facts, report, signal }) {
   const data = JSON.stringify(facts, null, 2).replaceAll('<', '\\u003c');
   try {
@@ -50,7 +66,7 @@ async function writeReview({ engine, facts, report, signal }) {
       schema: REVIEW_SCHEMA,
       signal,
     });
-    if (usableReview(answer, facts)) return answer;
+    if (usableReview(answer, facts)) return groundedReview(answer, facts, report);
   } catch (error) {
     if (signal?.aborted) throw error;
   }
@@ -80,14 +96,14 @@ function factBlocks(repo) {
 
 function reviewBlocks(facts, review, activity) {
   const byName = new Map(review?.repos.map((repo) => [repo.name, repo]));
-  const overall = review?.overall ?? (facts.length
+  const overall = review?.overall || (facts.length
     ? `GitHub activity for ${facts.length} repo${facts.length === 1 ? '' : 's'}.`
     : 'No repos were pushed in the last 30 days.');
   const blocks = [reportBlock('paragraph', `Overall: ${overall}`)];
   for (const repo of facts) {
     const summary = byName.get(repo.name);
     blocks.push(reportBlock('heading_2', repo.name));
-    if (summary) blocks.push(reportBlock('paragraph', summary.summary));
+    if (summary?.summary) blocks.push(reportBlock('paragraph', summary.summary));
     blocks.push(factBlocks(repo));
     for (const step of summary?.nextSteps ?? []) blocks.push(reportBlock('to_do', step, { checked: false }));
   }

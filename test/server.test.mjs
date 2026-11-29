@@ -218,7 +218,7 @@ test('lists automations and marks only registered jobs as active', async () => {
     assert.equal(response.status, 200);
     const { automations } = await response.json();
     assert.deepEqual(automations.filter((item) => item.status === 'active').map((item) => item.id), ['mail-desk', 'daily-brief', 'site-checks', 'cold-mail', 'notion-projects', 'project-details', 'portfolio-sync', 'project-review', 'reel-ideas']);
-    assert.equal(automations.find((item) => item.id === 'weekly-report').status, 'planned');
+    assert.equal(automations.some((item) => item.id === 'weekly-report'), false, 'the old weekly report was folded into project-review');
     assert.equal((await fetch(`${baseUrl}/api/automations`, { method: 'POST' })).status, 405);
   });
 });
